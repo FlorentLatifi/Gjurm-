@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (ratings, 2026-12-03)
+- **Four new outlets rated center.** A2 CNN, KosovaPress, Klan Kosova and ATA are rated center with low confidence, from 14 days of headlines (19 Nov – 3 Dec, n = 94, 81, 147 and 86). Each relays both camps, with almost no framing in its own voice. Klan Kosova and ATA each have one documented signal: Klan Kosova's 2023 conflict with the Vetëvendosje government, and ATA's state ownership. One signal does not move a rating (ADR-031). Monitor stays unrated: 3 political headlines. Factuality stays unrated for all five. Evidence: docs/RATINGS.md.
+
 ### Added (analytics, 2026-11-19)
 - **Microsoft Clarity** (heatmaps and recordings of visits), without cookies on the site ([ADR-036](docs/DECISIONS.md#adr-036-microsoft-clarity-without-cookies-on-the-site)). Only in the Vercel production build (`VITE_CLARITY_ID`, set by `vite.config.ts` there; a Vercel variable overrides it, an empty one turns it off). `app/clarity.ts` sends Clarity's Consent API v2 with storage *denied* before the tag arrives, adds the tag as an external script 4 s after the load event when the main thread is idle, fetches it without credentials (so the `CLID` cookie its answer sets on `clarity.ms` is ignored), and does not load it at all under Global Privacy Control or Do Not Track. The CSP (vercel.json and the Caddyfile) adds Clarity's script and upload hosts; inline scripts stay forbidden. Checked on a production build with the real tag: no CSP violation, no cookie stored, the same Lighthouse score with and without it. The Privacy page (both languages) describes it, including what it cannot prevent: Microsoft's own third-party cookies on `clarity.ms` in browsers that allow them, and that Clarity sees the page's address with a search's terms. `SECURITY.md`, `BLUEPRINT.md`, `DEPLOYMENT.md` and the launch checklist say so.
 
