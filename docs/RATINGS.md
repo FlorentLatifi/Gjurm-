@@ -6,7 +6,7 @@ The review was AI-assisted and commissioned by the operator. It is an editorial 
 
 ## Summary
 
-Added 2026-11-18 and **unrated until they have 14 days of headlines** (re-check from 2026-12-03, [addendum](#addendum-2026-11-19-five-outlets-added-on-2026-11-18)): A2 CNN (AL), ATA (AL, state news agency), Monitor (AL), KosovaPress (XK), Klan Kosova (XK). Gazeta Express is enabled again with its October rating.
+Added on 2026-11-18: A2 CNN (AL), ATA (AL, state news agency), Monitor (AL), KosovaPress (XK) and Klan Kosova (XK). They were reviewed with 14 days of headlines on 2026-12-03 ([review](#review-2026-12-03-the-five-outlets-added-on-2026-11-18)). Four are center with low confidence. Monitor stays unrated, with too few political headlines. Gazeta Express is enabled again with its October rating.
 
 | Outlet | Country | Perspective | Factuality | Ownership | Confidence |
 |---|---|---|---|---|---|
@@ -29,13 +29,13 @@ Added 2026-11-18 and **unrated until they have 14 days of headlines** (re-check 
 | RTSH | AL | **lean left** | unrated | public broadcaster | medium |
 | Faktoje.al | AL | center | very high | non-profit | high |
 | Portalb.mk | MK | center | high | private | low |
-| A2 CNN ¹ | AL | unrated | unrated | private (Ulaj family, Gener 2) | — |
-| KosovaPress ¹ | XK | unrated | unrated | private (not documented; founder Skender Krasniqi) | — |
-| Klan Kosova ¹ | XK | unrated | unrated | private (KGO Media Investments) | — |
-| ATA ¹ | AL | unrated | unrated | state (Government of Albania) | — |
+| A2 CNN ¹ | AL | center | unrated | private (Ulaj family, Gener 2) | low |
+| KosovaPress ¹ | XK | center | unrated | private (not documented; founder Skender Krasniqi) | low |
+| Klan Kosova ¹ | XK | center | unrated | private (KGO Media Investments) | low |
+| ATA ¹ | AL | center | unrated | state (Government of Albania) | low |
 | Monitor ¹ | AL | unrated | unrated | private (Union Group, Leka family) | — |
 
-¹ Added to the registry on 2026-11-18 and reviewed on 2026-11-19 ([below](#addendum-2026-11-19-five-outlets-added-on-2026-11-18)). Not rated: GJURMË holds no headline from them yet.
+¹ Added to the registry on 2026-11-18. Ownership was reviewed on 2026-11-19 ([addendum](#addendum-2026-11-19-five-outlets-added-on-2026-11-18)) and perspective on 2026-12-03, from 14 days of headlines ([review](#review-2026-12-03-the-five-outlets-added-on-2026-11-18)).
 
 **What this means on the site:**
 - **Albania:** stories now show a real left/right split, because three of the five Albanian outlets lean one way or the other.
@@ -271,6 +271,87 @@ None of the five has a record either way that meets the evidence table above: no
 ### Limits of this addendum
 - Several sources (the Media Ownership Monitor, State Media Monitor, OBC Transeuropa) were reachable only through search-result excerpts, not opened in full, from the review machine. The January review should confirm the ownership entries on the pages themselves.
 - The Kosovo Press Council and the IMC decision registers could not be searched directly.
+
+## Review 2026-12-03: the five outlets added on 2026-11-18
+
+The five were collected from 2026-11-19, so this review has the 14 days of headlines the [2026-11-19 addendum](#addendum-2026-11-19-five-outlets-added-on-2026-11-18) waited for. It uses the same method, terms and API as the October review:
+
+```
+GET https://gjurm.vercel.app/api/v1/articles?source=<slug>&days=14&q=<term>&page_size=40   (every page)
+```
+
+On 2026-12-03 all five are active and verified in `/api/v1/sources`. The sample covers headlines published 19 Nov – 3 Dec 2026.
+
+| Outlet | Unique headlines | By term (matches) |
+|---|---|---|
+| A2 CNN | 94 | rama 42, berisha 22, veliaj 18, socialist 14, kurti 8, demokrat 4 |
+| KosovaPress | 81 | kurti 33, rama 22, pdk 9, haradinaj 9, berisha 4, ldk 3, osmani 2, abdixhiku 2, veliaj 1 |
+| Klan Kosova | 147 | kurti 74, rama 37, haradinaj 11, osmani 8, pdk 9, abdixhiku 5, veliaj 4, berisha 3, ldk 1, socialist 1, demokrat 1 |
+| ATA | 86 | rama 54, berisha 19, kurti 6, demokrat 3, socialist 2, pdk 1, veliaj 1 |
+| Monitor | 3 | rama 2, socialist 1 |
+
+Each headline was read and classed as *relays one side*, *frames one side negatively* or *neutral / both sides*. Off-topic matches were set aside: Prishtina's mayor Përparim Rama (LDK) when a term meant Edi Rama, footballers and singers named Osmani, and Spain's socialists. The counts below are approximate, from one reader.
+
+**Search term note.** `vetevendosje` matches nothing in any outlet, and `vetëvendosje` matches nothing either. Headlines name the governing party's leader instead. `VV` adds 14 headlines at Klan Kosova and 3 at KosovaPress, mostly about stories already in the sample through `kurti`. The method's terms were kept as they are.
+
+The window was dominated by:
+- in Albania, PS's preparations for the Tirana by-election of 9 May, the 2027 budget, the 28 November opposition protest and the shooting of PD MP Kliti Hoti, and Rama's visits to North Macedonia and Bulgaria;
+- in Kosovo, the Kurti government's report on its record, the upcoming interpellation on the strategic dialogue with the US, PDK's initiative on the Specialist Chambers, and the Mother Teresa mural dispute between Prishtina's mayor and the government.
+
+### A2 CNN (AL): center (low), unrated
+- **Headlines (n=94):**
+  - Rama and the government: about 37. These are official business and PS statements, relayed. Examples: "Rama paralajmëron socialistët në Asamblenë e Tiranës: Kush nuk kryen detyrat, nuk ka vend në PS!" and "Rama prezanton sistemin unik të gjobave".
+  - Berisha and PD: about 25, including their harshest charges, always attributed. Examples: "Deputeti i PD u plagos në protestë, Berisha nga spitali: U qëllua me urdhër politik të Ramës" and "“Parlament me kriminelë e porositës vrasjesh”, Berisha akuza të rënda në Kuvend".
+  - Kurti: 8, neutral.
+  - Veliaj's trial and health: 12, reported straight.
+- **Framing in its own voice:** rare, and both ways. Two touches are ironic about PS: "PS me dorën në zemër, u plotëson demokratëve dy kërkesa" and "Socialistët ecin të vetëm përpara". It also carries criticism of Berisha: "Koçi: Berisha s’do një kandidat në Tiranë që ta rivalizojë".
+- **Ownership:** the Gener 2 business tie (2026-11-19 addendum) is not a party tie and is not counted.
+- **Rating:** no signal points one way, so center.
+
+### KosovaPress (XK): center (low), unrated
+- **Headlines (n=81):**
+  - The Kurti government: about 25, statements relayed. Examples: "Kurti para Samitit në Bruksel: Kosova kërkon statusin e vendit kandidat për BE" and "Kurti zbulon afatin kur Kosova pritet të prodhojë municionin e parë".
+  - PDK, LDK, AAK and Prishtina's LDK mayor: about 30, criticism of the government attributed. Examples: "Reagim i ashpër ndaj Kurtit, deputeti i LDK-së: Pas 7 vjet në pushtet, po na e shet varfërinë si kënaqësi", "Bajrami i reagon Kurtit për raportin e qeverisjes: Çka ka ndodhë me premtimet e tij?" and "Rama akuzon Qeverinë për bllokimin e muralit të Nënës Terezë".
+  - Albanian politics: relayed from both sides, including "Sali Berisha: Kliti Hoti u qëllua me urdhër politik".
+- **Framing:** statement-based, none in its own voice. One headline under the economy, "Kosova në rrezik të humbë miliona euro nga BE-ja, Qeveria Kurti nën kritika për reformat e parealizuara", reports criticism without naming who makes it.
+- **Topics:** frequent coverage of KLA remembrance and of Haradinaj's messages ("Haradinaj në 14-vjetorin e shpalljes së pafajësisë në Hagë"). That is a choice of topics, not framing of a party.
+- **Ownership:** no party tie documented.
+- **Rating:** center.
+
+### Klan Kosova (XK): center (low), unrated
+- **Headlines (n=147):**
+  - Opposition criticism of the Kurti government: about 32. Many come from its own debate programmes (the "(VIDEO)" headlines). Examples: "Sadiku i LDK-së për Qeverinë Kurti: Këta nuk janë veç të dështuar, por edhe mashtrues (VIDEO)", "Kajtazi për Qeverinë Kurti: Ka dështuar në të gjitha fushat (VIDEO)" and "Bajrami rendit premtimet e parealizuara të Kurtit: Ku shkuan 20 miliardë euro?".
+  - The government's own statements and activity: about 28. Examples: "Kurti në Bruksel: Kosovës t’i jepet statusi i vendit kandidat, Serbia ta dorëzojë Radoiçiqin" and "Përurohet ura e tretë mbi lumin Ibër në Mitrovicë, Kurti jep detaje për projektin".
+- **Framing in its own voice:** rare and both ways. Against the government: "Raporti 57-faqësh: Vetëlavdërohet Kurti edhe për dështime (VIDEO)", and a colloquial "Kurti në Bruksel: Lyp status kandidati". Against the opposition: "Dështon protesta e organizuar kundër Kurtit, mungojnë qytetarët".
+- **Ownership signal:** the documented public conflict with the Vetëvendosje government over its business certificate (2023; 2026-11-19 addendum).
+- **Rating:**
+  - Balance tilts slightly towards opposition voices (32 to 28). The governing party is the one under scrutiny, and the tilt is not clear enough to count as a second signal.
+  - One signal does not move the rating, so center.
+  - Of the five, this is the outlet closest to a lean. The January review should compare its share of opposition criticism with the other Kosovo outlets over 60 days.
+
+### ATA (AL): center (low), unrated
+- **Headlines (n=86):**
+  - Rama: about 55. Most are the prime minister's official business, such as the North Macedonia and Bulgaria visits and the EU summit: "Rama nga Sofja: Integrimi duhet të përfshijë të gjithë Ballkanin, Kosovës t’i jepet statusi i vendit kandidat në BE". Five or six are PS party messages from its Tirana assembly: "Rama: Do ta fitojmë sërish Tiranën më 9 maj, PS rruga nga kalon amaneti kombëtar i bashkimit me Europën".
+  - Berisha: about 20, relayed with his harshest charges. Examples: "Berisha: Buxheti i miratuar, vjedhja më e madhe në historinë e vendit", "Berisha: Ky është parlamenti më kriminal në historinë e Shqipërisë" and "Berisha uron Ditën e Pavarësisë: Sot protestë kombëtare, të gjithë në shesh".
+- **Framing:** none in its own voice.
+- **Balance:** both camps appear on the same events: the budget, 28 November and the opposition protest. One gap: the agency carried Berisha's visit to the wounded MP and his thanks to international parties, but not his charge that Rama ordered the shooting, which A2 CNN and KosovaPress carried.
+- **Ownership signal:** the government's own news agency, fully state-funded (2026-11-19 addendum).
+- **Rating:**
+  - Rama's volume reflects official business, which a state agency is there to report. On party politics the opposition gets at least as much space as PS: about 20 Berisha headlines against 5 or 6 PS ones.
+  - One signal does not move the rating, so center.
+  - To be re-checked in January, with the share of party (not state) news for each camp.
+
+### Monitor (AL): unrated, unrated
+- **Headlines (n=3):** "Prezantohet sistemi e-Gjoba, Rama: Nuk do të ketë më gjoba me letër, 54 institucione online". The other two are about Nvidia and Spain's election.
+- **Rating:** a business and economy weekly whose headlines rarely name a party. Three headlines are too few to rate, so it stays unrated. Its political coverage may be in articles that GJURMË does not read (ADR-003).
+
+### Factuality
+No new record was looked for in this review. All five stay unrated, as on 2026-11-19.
+
+### Limits of this review
+- **Short window.** Fourteen days, event-driven, and one reader's classification.
+- **Headlines only.** Story selection and opinion pages are not measured.
+- **A2 CNN's back issues.** Its back issues reached the database on 2026-11-19, but the sample starts the same day, so they are not in it.
 
 ## Limits
 - **Five days of headlines.** Event-driven and short. The next review should use at least 60 days and add opinion sections.
