@@ -10,6 +10,6 @@ npm ci --prefix frontend --no-audit --no-fund
 # A pinned uv in a throwaway venv, so the build image's own Python stays untouched.
 python3 -m venv /tmp/uv-venv
 /tmp/uv-venv/bin/pip install --quiet --disable-pip-version-check "uv==0.13.11"
-/tmp/uv-venv/bin/uv export --project backend --frozen --no-dev --no-hashes --no-emit-project \
+/tmp/uv-venv/bin/uv export --quiet --project backend --frozen --no-dev --no-hashes --no-emit-project \
   --output-file requirements.txt
 echo "requirements.txt: $(grep -c '==' requirements.txt) packages from backend/uv.lock"
