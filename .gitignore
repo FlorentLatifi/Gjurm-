@@ -11,6 +11,8 @@ htmlcov/
 *.egg-info/
 dist/
 build/
+# Written during Vercel's build from backend/uv.lock (deploy/scripts/vercel-install.sh)
+/requirements.txt
 
 # Node
 node_modules/
