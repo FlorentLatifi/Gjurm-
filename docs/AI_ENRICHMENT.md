@@ -227,7 +227,7 @@ Batching trades a little independence for volume: the model sees the other artic
 
 The stage's stats are the first model's, with `fallback` and `rules` added when those ran. Because every article ends up analysed either way, two signals say when the chain has slipped to the rules: a fatal error or open circuit breaker of the *fallback* model alerts and ends the run `partial` (`llm_fallback_fatal_error`, `llm_fallback_circuit_open`), and the quality check `rule_based_share_24h` warns when the rules analysed more than half of the last 24 hours and alerts above 90 %. A used-up quota is not counted by `enrichment_failure_rate_24h`.
 
-**Measure before switching.** *Actions → Free model quality → Run workflow* runs the live pipeline on GitHub's runner with Ollama and a model of your choice (default `gemma3:4b`, 1–40 articles, $0) and publishes the same review report as the Claude test, plus the time per article. A push that changes the provider or the workflow compares `gemma3:4b`, `qwen3:4b` and `gemma3:12b` in parallel jobs.
+**Measure before switching.** *Actions → Free model quality → Run workflow* runs the live pipeline on GitHub's runner with Ollama and a model of your choice (default `gemma3:4b`, 1–40 articles, $0) and publishes the same review report as the Claude test, plus the time per article. A push that changes the provider or the workflow compares `gemma3:4b`, `qwen3:4b` (with `reasoning_effort` = `none`, below) and `gemma3:12b` in parallel jobs.
 
 Measured with prompt v1.2 on 2026-10-17 (live headlines, GitHub's 4-core CPU runner, 10-minute stage limit):
 
@@ -236,6 +236,8 @@ Measured with prompt v1.2 on 2026-10-17 (live headlines, GitHub's 4-core CPU run
 | `gemma3:4b` | 15 of 15, no invalid JSON | 24 | Often ungrammatical ("Një kamioni zjarër pas një aksidenti ruti…"), and once a changed fact: a hammer became an axe in English and a lid ("kapak") in Albanian |
 | `gemma3:12b` | 8 of 8 (the time limit stopped the rest) | 78 | Fluent and faithful to the headline on all 8 |
 | `qwen3:4b` | 0 of 3 | — | Every answer cut off at `LLM_MAX_OUTPUT_TOKENS` (1,500): the model spends the budget on its reasoning before the JSON. The same happened with v1.1, so it is not usable as configured |
+
+`qwen3:4b` runs only with `reasoning_effort` = `none` (the *Free model quality* input; `LLM_REASONING_EFFORT` in the pipeline). Ollama's `qwen3:4b` is Qwen3-4B-Thinking-2507: on 2026-12-09, `low` changed nothing (0 of 4 analysed, every answer cut off at 1,500 tokens again), `none` analysed 15 of 15 in 43 s an article, about 250 tokens each, and its Albanian summaries are not reviewed yet. A push to the workflow runs it that way; a manual run sends only what is typed.
 
 For text readers see in Albanian, use Claude or `gemma3:12b`; `gemma3:4b` is a rough first pass only.
 
