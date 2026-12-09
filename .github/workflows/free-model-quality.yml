@@ -82,7 +82,9 @@ jobs:
           --health-cmd "pg_isready -U gjurme" --health-interval 5s --health-timeout 5s
           --health-retries 10
       ollama:
-        image: ollama/ollama:latest
+        # A release pinned by digest, so a re-pushed tag can't change what runs here. Update the
+        # version and the digest together when moving to a newer Ollama.
+        image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
         env:
           OLLAMA_CONTEXT_LENGTH: "8192"
           OLLAMA_KEEP_ALIVE: "2h"
@@ -99,6 +101,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           python-version: "3.12"
