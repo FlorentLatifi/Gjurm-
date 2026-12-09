@@ -276,7 +276,7 @@ sequenceDiagram
 | Home page total | ≈108 KB | 118.8 KB | 124 KB |
 | Any non-chart route | 5–9 KB | 3–11 KB | 15 KB |
 | Chart route | 109–112 KB | 111–117 KB | 135 KB |
-| Fonts (all files, all subsets) | 0 | 38 KB, none preloaded | 31 KB |
+| Fonts (all files, all subsets) | 0 | 38 KB, none preloaded; one 30 KB file since ADR-032 | 31 KB |
 | LCP, slow phone | 1.7–1.8 s | 1.8–2.0 s | ≤ 2.5 s (measured, not in CI) |
 | Layout shift | 0.23–0.33 | 0.002 | ≤ 0.05 (measured, not in CI) |
 
