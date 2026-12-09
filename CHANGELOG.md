@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (CI, 2026-12-09)
+- **The `qwen3:4b` job of *Free model quality* passes on a push.** It had failed in every push run since 13 Nov (17 runs, always that job alone; the two gemma jobs passed), and in October's measurement too. A push has no inputs, so `LLM_REASONING_EFFORT` was empty and the model, which Ollama serves as Qwen3-4B-Thinking-2507, thought until `LLM_MAX_OUTPUT_TOKENS` (1,500) before it wrote any JSON: on 9 Dec 3 of 3 answers were cut off and the review step stopped with "The model analysed no article". The setting `config.py` recommends for reasoning models, `low`, does not help this model: manual runs on 9 Dec with `low` analysed 0 of 4 (every answer 1,500 tokens again, the same as sending nothing), with `none` 15 of 15 (about 250 tokens and 43 s an article on the runner). A push now sends `reasoning_effort=none` for `qwen3:4b` and nothing for the gemma models; a manual run still sends exactly what is typed in its `reasoning_effort` input, so `qwen3:4b` there needs `none` typed in. [AI_ENRICHMENT.md](docs/AI_ENRICHMENT.md#free-models) and [NISJA.md](docs/NISJA.md#1-mat-cilësinë-para-se-ta-përdorësh-falas-pa-server) say so.
+
 ### Security (dependencies, 2026-12-09)
 - **The backend needs Python 3.11.5 or newer** (it said 3.11), so the lockfile no longer keeps `soupsieve` 2.10 for Python 3.11.0 to 3.11.4. Three advisories, two of them high (denial of service while parsing CSS selectors), cover every 2.x release, and the fixed 3.x and 4.x releases need Python 3.11.5. CI and the Docker images run Python 3.12, which already got `soupsieve` 4.1, so nothing installed there changes.
 - **`filelock` 4.2.4 → 4.3.0** for 30 advisories. Only `pip-audit` uses it, in the development dependencies.
