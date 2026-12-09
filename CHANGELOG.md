@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (deploy, 2026-12-09)
+- **`requirements.txt` is no longer committed.** Vercel's install step (`deploy/scripts/vercel-install.sh`) writes it from `backend/uv.lock` before Vercel installs the API's packages ([ADR-027](docs/DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions), amended). Dependabot updates only the lock, so CI's check that the two files matched failed each of its updates to a production package. The check is gone with the file.
+
 ### Fixed (CI, 2026-12-09)
 - **The `qwen3:4b` job of *Free model quality* passes on a push.** It had failed in every push run since 13 Nov (17 runs, always that job alone; the two gemma jobs passed), and in October's measurement too. A push has no inputs, so `LLM_REASONING_EFFORT` was empty and the model, which Ollama serves as Qwen3-4B-Thinking-2507, thought until `LLM_MAX_OUTPUT_TOKENS` (1,500) before it wrote any JSON: on 9 Dec 3 of 3 answers were cut off and the review step stopped with "The model analysed no article". The setting `config.py` recommends for reasoning models, `low`, does not help this model: manual runs on 9 Dec with `low` analysed 0 of 4 (every answer 1,500 tokens again, the same as sending nothing), with `none` 15 of 15 (about 250 tokens and 43 s an article on the runner). A push now sends `reasoning_effort=none` for `qwen3:4b` and nothing for the gemma models; a manual run still sends exactly what is typed in its `reasoning_effort` input, so `qwen3:4b` there needs `none` typed in. [AI_ENRICHMENT.md](docs/AI_ENRICHMENT.md#free-models) and [NISJA.md](docs/NISJA.md#1-mat-cilësinë-para-se-ta-përdorësh-falas-pa-server) say so.
 
