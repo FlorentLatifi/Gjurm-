@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (deploy, 2026-12-09)
+- **`requirements.txt` is no longer committed.** Vercel's install step (`deploy/scripts/vercel-install.sh`) writes it from `backend/uv.lock` before Vercel installs the API's packages ([ADR-027](docs/DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions), amended). Dependabot updates only the lock, so CI's check that the two files matched failed each of its updates to a production package. The check is gone with the file.
+
 ### Security (dependencies, 2026-12-09)
 - **The backend needs Python 3.11.5 or newer** (it said 3.11), so the lockfile no longer keeps `soupsieve` 2.10 for Python 3.11.0 to 3.11.4. Three advisories, two of them high (denial of service while parsing CSS selectors), cover every 2.x release, and the fixed 3.x and 4.x releases need Python 3.11.5. CI and the Docker images run Python 3.12, which already got `soupsieve` 4.1, so nothing installed there changes.
 - **`filelock` 4.2.4 → 4.3.0** for 30 advisories. Only `pip-audit` uses it, in the development dependencies.
