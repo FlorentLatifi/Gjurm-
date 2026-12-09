@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security (dependencies, 2026-12-09)
+- **The backend needs Python 3.11.5 or newer** (it said 3.11), so the lockfile no longer keeps `soupsieve` 2.10 for Python 3.11.0 to 3.11.4. Three advisories, two of them high (denial of service while parsing CSS selectors), cover every 2.x release, and the fixed 3.x and 4.x releases need Python 3.11.5. CI and the Docker images run Python 3.12, which already got `soupsieve` 4.1, so nothing installed there changes.
+- **`filelock` 4.2.4 → 4.3.0** for 30 advisories. Only `pip-audit` uses it, in the development dependencies.
+
 ### Added (analytics, 2026-11-19)
 - **Microsoft Clarity** (heatmaps and recordings of visits), without cookies on the site ([ADR-036](docs/DECISIONS.md#adr-036-microsoft-clarity-without-cookies-on-the-site)). Only in the Vercel production build (`VITE_CLARITY_ID`, set by `vite.config.ts` there; a Vercel variable overrides it, an empty one turns it off). `app/clarity.ts` sends Clarity's Consent API v2 with storage *denied* before the tag arrives, adds the tag as an external script 4 s after the load event when the main thread is idle, fetches it without credentials (so the `CLID` cookie its answer sets on `clarity.ms` is ignored), and does not load it at all under Global Privacy Control or Do Not Track. The CSP (vercel.json and the Caddyfile) adds Clarity's script and upload hosts; inline scripts stay forbidden. Checked on a production build with the real tag: no CSP violation, no cookie stored, the same Lighthouse score with and without it. The Privacy page (both languages) describes it, including what it cannot prevent: Microsoft's own third-party cookies on `clarity.ms` in browsers that allow them, and that Clarity sees the page's address with a search's terms. `SECURITY.md`, `BLUEPRINT.md`, `DEPLOYMENT.md` and the launch checklist say so.
 

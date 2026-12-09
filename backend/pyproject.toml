@@ -2,7 +2,7 @@
 name = "gjurme"
 version = "1.0.0"
 description = "GJURMË — AI-powered Albanian & Balkan news intelligence: RSS ingestion, LLM enrichment, analytics API."
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.141,<0.147",
