@@ -5,7 +5,7 @@ Guarantees:
 * never raises for network/HTTP problems — every outcome is a ``FetchResult`` with a status;
 * hard timeout and hard response-size cap (a hostile or broken server cannot exhaust memory);
 * conditional GET (``ETag`` / ``Last-Modified``) so unchanged feeds cost one 304;
-* ``robots.txt`` honoured for the feed path (RFC 9309 semantics);
+* ``robots.txt`` honoured for the feed path and every redirect target (RFC 9309 semantics);
 * SSRF guard: the initial URL and every redirect target must resolve to public IP addresses
   (feeds cannot redirect the fetcher into the private Docker network).
 """
@@ -134,8 +134,19 @@ class FeedFetcher:
                             )
                         current = urljoin(current, location)
                         self._check_url(current)
-                        continue
-                    return self._read_response(url, current, resp)
+                    else:
+                        return self._read_response(url, current, resp)
+                # robots.txt governs the address actually fetched: a redirect can lead to a
+                # path, or to another host, whose robots.txt disallows it.
+                if self.respect_robots:
+                    verdict = self._robots_allows(current)
+                    if verdict is not None:
+                        return FetchResult(
+                            url=url,
+                            final_url=current,
+                            status="robots_disallowed",
+                            error=f"redirect to {current}: {verdict}",
+                        )
             return FetchResult(url=url, status="http_error", error="too many redirects")
         except InvalidURLError as exc:
             return FetchResult(url=url, status="invalid_url", error=f"redirect rejected: {exc}")
