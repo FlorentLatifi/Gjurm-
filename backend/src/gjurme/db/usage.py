@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 # is awake at its size, 0.25 CU at the least (it can scale up under load).
 SUSPEND_AFTER = timedelta(minutes=5)
 MIN_CU = 0.25
-STAGE_ORDER = ("ingest", "process", "enrich", "cluster", "quality")
+STAGE_ORDER = ("ingest", "process", "summarize", "enrich", "cluster", "quality")  # = ALL_STAGES
 
 _TABLES = text("""
     SELECT n.nspname || '.' || c.relname AS name,

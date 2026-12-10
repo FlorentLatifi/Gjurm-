@@ -20,7 +20,7 @@ admin() { curl -fsS -H "Authorization: Bearer $TOKEN" "https://$DOMAIN/api/v1/ad
 | **Dead-man checks** (optional: `HEALTHCHECK_PING_URL`, `BACKUP_HEALTHCHECK_URL`) | The external service's e-mail/app | Every pipeline run and every backup pings (`/fail` on failure); the service alerts when pings stop: server down, scheduler stuck, backups not running ([DEPLOYMENT.md](DEPLOYMENT.md#8-verify)). |
 | **Alert webhook** (from the scheduler) | Slack / Discord / ntfy / generic JSON | Run failed, all sources down, source auto-disabled, LLM budget exhausted, LLM fatal error, circuit breaker open, data-quality failures, abnormal article volume. Deduplicated per key for 6 h; every alert (including suppressed ones) is in `ops.alert_events`. |
 | `GET /api/v1/status` (public) | Browser / curl / the dashboard's Status page | `ok` / `degraded` / `stale`, last run, scheduler heartbeat, backlog, per-source health. `degraded`: the last run was not `succeeded`, a source failed `SOURCE_FAILURE_PARTIAL_THRESHOLD` (3) fetches in a row, or a source is auto-disabled |
-| `GET /health/ready` | Caddy, deploy.sh | DB reachable and migration revision (the uptime monitor reads `/health` and the status instead, so it never wakes a scale-to-zero database: ADR-034) |
+| `GET /health/ready` | Caddy, deploy.sh | DB reachable and migration revision (the uptime monitor reads `/health` and the status instead, so it never wakes a scale-to-zero database: ADR-037) |
 | Docker healthchecks | `dc ps` | `db` (pg_isready), `api` (/health), `scheduler` (heartbeat ≤ 5 min old). Compose marks an unhealthy container but **does not restart it**, which is why the external monitor exists. |
 | Logs | `dc logs -f --tail 200 scheduler api` | JSON lines with `run_id` (pipeline) and `request_id` (API) for correlation |
 | Metrics | `/metrics`, internal only (404 through Caddy) | `gjurme_http_requests_total`, `gjurme_http_request_duration_seconds`, `gjurme_http_rate_limited_total`, `gjurme_pipeline_last_run_status`, `gjurme_pipeline_last_success_timestamp_seconds`, `gjurme_enrichment_backlog`, `gjurme_llm_cost_today_usd`, `gjurme_llm_daily_budget_usd`, `gjurme_source_active`, `gjurme_source_consecutive_failures`, `gjurme_metrics_db_up`. No Prometheus server is part of V1; the endpoint is ready for one on the internal network. |
@@ -128,6 +128,15 @@ The entity pages count a person or place once only when its case forms are one e
 3. *task: entities-merge*: the same, applied. Running it again finds nothing.
 
 On a server: `gjurme entities-cleanup` (report) and `gjurme entities-cleanup --apply`. Both hold the pipeline lock.
+
+### Fold edited headlines stored twice
+
+An outlet that edits a headline after publishing sometimes lists the edit as a new feed entry (KOHA's "skandaloze / skandaloz / skandal"). New ones are folded as they arrive (dedup layer L3b, [ADR-034](DECISIONS.md#adr-034-one-outlets-edited-headline-is-a-revision-not-a-new-article-dedup-layer-l3b)); those stored before need one run:
+
+1. *Actions → Free hosting → Run workflow → task: revisions-report*: lists the revisions it would fold (`by_source`, `examples`: the headline kept and its edit) and changes nothing.
+2. *task: revisions-fold*: the same, applied. Each edit becomes a hidden row (`hidden_reason` "duplicate: same outlet, edited headline (L3b)") with `duplicate_of_id` pointing at the article shown, which takes the newest headline. Nothing is deleted; one edit can be shown again with the admin API's `unhide`. Running it again finds nothing.
+
+On a server: `gjurme dedup-revisions --days 60` (report) and `--apply`. Both hold the pipeline lock.
 
 ### Check or retune story clustering
 `gj stories-review --hours 48` lists the multi-outlet stories, the weakest member of each story (possible wrong merges) and the closest near misses (possible missed merges). The *Source validation* workflow publishes the same report for the live feeds. To change the thresholds: set `STORY_SIMILARITY_THRESHOLD` (similarity to the whole story, default 0.45) or `STORY_MEMBER_SIMILARITY_THRESHOLD` (to its closest report, which also merges two stories that one report matches, default 0.5) in `.env`; lower merges more. Restart, then `gj cluster --rebuild-days 3` (story ids in that period change, so shared story links break). Merges during normal runs keep links working: a merged story's URL opens the story it joined. An article joins a story only once its analysis is done, or after `STORY_ENRICHMENT_WAIT_MINUTES` (default 360) without one, so while enrichment is paused or out of budget new articles reach stories with that delay. See [ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings).

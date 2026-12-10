@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from gjurme.config import Settings
 from gjurme.db.models import PipelineRun
-from gjurme.db.usage import Span, awake_seconds, database_usage, format_usage
+from gjurme.db.usage import STAGE_ORDER, Span, awake_seconds, database_usage, format_usage
 from gjurme.enrichment.providers import FakeProvider
-from gjurme.pipeline.runner import run_pipeline
+from gjurme.pipeline.runner import ALL_STAGES, run_pipeline
 from tests.integration.test_runner_ops import _sources
 
 T0 = datetime(2026, 11, 18, 16, 1, tzinfo=UTC)
@@ -22,6 +22,10 @@ T0 = datetime(2026, 11, 18, 16, 1, tzinfo=UTC)
 def _span(start_min: float, minutes: float) -> Span:
     start = T0 + timedelta(minutes=start_min)
     return Span(start, start + timedelta(minutes=minutes))
+
+
+def test_the_reports_stage_order_is_the_pipelines() -> None:
+    assert STAGE_ORDER == ALL_STAGES
 
 
 def test_awake_time_is_each_run_plus_five_minutes_overlaps_once() -> None:
@@ -63,6 +67,7 @@ def test_report_lists_tables_stages_and_the_pipelines_compute(
     assert [s["stage"] for s in usage["stages"]] == [
         "ingest",
         "process",
+        "summarize",
         "enrich",
         "cluster",
         "quality",
