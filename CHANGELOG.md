@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (ingestion, 2026-12-10)
+- **robots.txt is checked at every redirect target, not only at the address in `sources.yaml`.** The fetcher followed a feed's 301 or 302 to another path or host without reading that path's or host's robots.txt: Monitor's `www.monitor.al/rss` (which `www.monitor.al`'s robots.txt allowed, while it disallowed `/feed/`) now redirects to `monitor.al/feed/`, whose robots.txt was never consulted. A redirect target that robots.txt disallows ends the fetch as `robots_disallowed`, naming the target; the redirect target's robots.txt is cached per origin like the first one.
+
 ### Changed (sources, 2026-12-10)
 - **Gazeta Express and Monitor are disabled** (`enabled: false`), so the public status is no longer `degraded` because of them. Both answer automated requests with HTTP 403 and had been auto-disabled: Gazeta Express since 2026-12-02 (48 failures in a row, homepage and `/feed/`), Monitor since 2026-12-08 (25). Monitor moved to `monitor.al` (`www.monitor.al/rss` redirects to `monitor.al/feed/`, which answers RSS in a browser); its addresses are updated, but the *Source validation* run from GitHub's runners got 403 from `monitor.al/feed/` as well (a Cloudflare challenge). Not circumvented (no other User-Agent, no proxy); the outlets are asked to allow `GjurmeBot`. When the weekly validation shows a feed `ok` again, set `enabled: true`. 22 outlets are enabled.
 
