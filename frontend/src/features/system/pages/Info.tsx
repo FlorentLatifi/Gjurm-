@@ -10,6 +10,9 @@ import { type AboutProps, CONTACT_IS_EMAIL, CONTACT_URL } from "./about";
 import { AboutSq } from "./AboutSq";
 
 
+/** A share rounded down, so the page never claims more model analysis than there is. */
+const pct = (share: number | null): string => `${Math.floor((share ?? 0) * 100 + 1e-9)}%`;
+
 export function AboutPage() {
   useTitle(t("Methodology"), t("How GJURMË collects, analyses and presents news data, and its limitations."));
   const taxonomy = useTaxonomy();
@@ -52,6 +55,15 @@ function AboutEn({ topics, status }: AboutProps) {
           recent articles were analysed by <em>keyword rules</em> instead of the language model described
           below: topics and tone come from lists of Albanian keywords, names from capitalised words,
           and there is no summary. This is much less accurate. Every article page says which method was used.
+          {status.analysis.mode === "mixed" && status.analysis.front_page.ai_share !== null && (
+            <>
+              {" "}The model gets the stories on the front page (two or more outlets, last three days) first,
+              starting with the article each story takes its headline and summary from:{" "}
+              {pct(status.analysis.front_page.ai_share)} of their articles and{" "}
+              {pct(status.analysis.front_page.headline_ai_share)} of their headlines were analysed by the model;
+              the rest by keyword rules.
+            </>
+          )}
         </p>
       )}
       <ul>
@@ -170,12 +182,9 @@ function AboutEn({ topics, status }: AboutProps) {
             article link (issues are public).
           </>
         )}{" "}
-        GJURMË uses no cookies. Visits are counted without cookies and without personal data through
-        Vercel Web Analytics (page views and visitor counts only, no profiles and no cross-site
-        tracking); its own logs keep no full IP addresses
-        (they are truncated or hashed before being written), though the hosting provider may keep
-        its access logs for a short time. The reading record behind “My news bias” stays in your
-        browser.
+        Who runs the project, outlets’ right of reply and the reply deadline are on{" "}
+        <Link to="/who-we-are">Who we are</Link>; what is kept about readers is on{" "}
+        <Link to="/privacy">Privacy</Link>.
       </p>
       <p>
         Developers: the full data is available through the documented <a href="/api/docs">public API</a>.

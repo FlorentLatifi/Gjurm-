@@ -1,4 +1,4 @@
-"""CDN lifetimes timed to the pipeline (api/edge_cache.py, ADR-034)."""
+"""CDN lifetimes timed to the pipeline (api/edge_cache.py, ADR-037)."""
 
 from __future__ import annotations
 

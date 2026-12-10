@@ -1,4 +1,4 @@
-"""How long a CDN keeps a public answer: until just after the next pipeline run (ADR-034).
+"""How long a CDN keeps a public answer: until just after the next pipeline run (ADR-037).
 
 On free hosting (ADR-027) every answer the CDN does not hold calls the function, and the
 function's queries wake the Neon database, which then stays awake (and billed) for 5 minutes.

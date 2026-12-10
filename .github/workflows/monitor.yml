@@ -7,7 +7,7 @@ name: Uptime monitor
 on:
   schedule:
     # Once an hour: "stale" means no run for 150 minutes, so a check every 30 minutes found
-    # nothing sooner. The checks do not query the database themselves (ADR-034): on free
+    # nothing sooner. The checks do not query the database themselves (ADR-037): on free
     # hosting a request that wakes Neon keeps it awake (and billed) for 5 minutes, and the
     # outside clock may run the pipeline at other minutes than this check.
     - cron: "15 * * * *"
@@ -33,7 +33,7 @@ jobs:
           # the status page's 150 minutes, plus the 30 minutes a CDN copy of it may be old
           STALE_MINUTES: ${{ vars.MONITOR_STALE_MINUTES || '180' }}
         run: |
-          # Usually the CDN's copy (ADR-034): it does not wake the database. The age is
+          # Usually the CDN's copy (ADR-037): it does not wake the database. The age is
           # computed here from last_success_at, so a copy served while the database is
           # unreachable (stale-if-error) still fails the check once it is too old.
           body="$(curl -fsS --retry 3 --retry-delay 10 "$URL/api/v1/status")"

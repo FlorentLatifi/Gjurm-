@@ -38,7 +38,8 @@ on:
         type: string
         default: ""
       reasoning_effort:
-        description: "Reasoning models (gpt-oss, qwen3): none, low, medium or high. Empty: not sent"
+        description: "Reasoning models: none, low, medium or high. Empty: not sent. gpt-oss takes low;
+          qwen3:4b on Ollama needs none (low still thinks until the token limit)"
         type: string
         default: ""
       enrich_limit:
@@ -82,7 +83,9 @@ jobs:
           --health-cmd "pg_isready -U gjurme" --health-interval 5s --health-timeout 5s
           --health-retries 10
       ollama:
-        image: ollama/ollama:latest
+        # A release pinned by digest, so a re-pushed tag can't change what runs here. Update the
+        # version and the digest together when moving to a newer Ollama.
+        image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
         env:
           OLLAMA_CONTEXT_LENGTH: "8192"
           OLLAMA_KEEP_ALIVE: "2h"
@@ -99,7 +102,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
           enable-cache: true
@@ -146,7 +151,14 @@ jobs:
             ${{ inputs.hosted && (inputs.response_format || vars.LLM_RESPONSE_FORMAT)
             || 'json_schema' }}
           LLM_REQUESTS_PER_MINUTE: ${{ inputs.hosted && (vars.LLM_REQUESTS_PER_MINUTE || '10') || '0' }}
-          LLM_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
+          # Ollama's qwen3:4b is Qwen3-4B-Thinking-2507: it thinks or it does not. "low" still
+          # spends all of LLM_MAX_OUTPUT_TOKENS on thinking (0 of 4 articles analysed, 2026-12-09),
+          # "none" answers in about 250 tokens (15 of 15). The three-model run on a push has no
+          # input to type it into, so its qwen3:4b job gets "none" here; a manual run sends only
+          # what was typed, empty included.
+          LLM_REASONING_EFFORT: >-
+            ${{ inputs.reasoning_effort || (github.event_name != 'workflow_dispatch'
+            && matrix.model == 'qwen3:4b' && 'none') || '' }}
           LLM_BATCH_SIZE: ${{ inputs.batch_size || '1' }}
           LLM_TIMEOUT_SECONDS: "600"
           ENRICH_CONCURRENCY: "1"
