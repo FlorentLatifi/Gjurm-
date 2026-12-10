@@ -119,6 +119,25 @@ The article disappears from every public endpoint immediately (the API drops its
 ### Reprocess after a prompt or model change
 Bump `PROMPT_VERSION`, deploy, then `gj enrich-requeue --older-than-version <old>`. The scheduler works through the queue within the daily budget. See [AI_ENRICHMENT.md](AI_ENRICHMENT.md#versioning-and-reprocessing).
 
+### Clean up entities (outlets' own names, case forms)
+
+The entity pages count a person or place once only when its case forms are one entity (*Kosova / Kosovës / Kosovën*, *Thaçi / Thaçit*) and an outlet's own name is not an entity of its own articles (Reporteri.net's "Gazeta Online Reporteri"; outlets' other names go in `aliases` in `sources.yaml`). New analyses do both (`enrichment/entities.py`); what was stored before needs one cleanup:
+
+1. *Actions → Free hosting → Run workflow → task: backup* (the merge cannot be undone except from a backup).
+2. *task: entities-report*: lists what would change and changes nothing: `self_references` (an outlet's own name on its own articles), `not_persons_largest` (stored "persons" with "i", "e", "të" and what each becomes: a place, an organisation, or `null` = deleted) and `largest_merges` (case forms of one person or place). Read them: organisations are never merged; persons and places only when every word but the last is the same and the last words differ by a case ending. The merges are counted before the not-persons are moved, so the applied run merges a few more.
+3. *task: entities-merge*: the same, applied. Running it again finds nothing.
+
+On a server: `gjurme entities-cleanup` (report) and `gjurme entities-cleanup --apply`. Both hold the pipeline lock.
+
+### Fold edited headlines stored twice
+
+An outlet that edits a headline after publishing sometimes lists the edit as a new feed entry (KOHA's "skandaloze / skandaloz / skandal"). New ones are folded as they arrive (dedup layer L3b, [ADR-034](DECISIONS.md#adr-034-one-outlets-edited-headline-is-a-revision-not-a-new-article-dedup-layer-l3b)); those stored before need one run:
+
+1. *Actions → Free hosting → Run workflow → task: revisions-report*: lists the revisions it would fold (`by_source`, `examples`: the headline kept and its edit) and changes nothing.
+2. *task: revisions-fold*: the same, applied. Each edit becomes a hidden row (`hidden_reason` "duplicate: same outlet, edited headline (L3b)") with `duplicate_of_id` pointing at the article shown, which takes the newest headline. Nothing is deleted; one edit can be shown again with the admin API's `unhide`. Running it again finds nothing.
+
+On a server: `gjurme dedup-revisions --days 60` (report) and `--apply`. Both hold the pipeline lock.
+
 ### Check or retune story clustering
 **Measure first.** `gj stories-eval` (in `backend/`, no database needed) scores the clustering on the hand-labelled live news in `tests/fixtures/stories/`: precision (pairs of articles in one story that report one event) and recall (pairs of one event that share a story), with the worst pairs listed. Try a value before setting it, e.g. `gj stories-eval --member-threshold 0.45`; how to add a sample from the live feeds is in [TESTING.md](TESTING.md#story-clustering-against-labelled-news). `gj stories-review --hours 48` lists the multi-outlet stories, the weakest member of each story (possible wrong merges) and the closest near misses (possible missed merges) on a running database; the *Source validation* workflow publishes it for the live feeds.
 
