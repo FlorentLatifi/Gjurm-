@@ -111,6 +111,62 @@ def test_robots_disallow_respected(make_fetcher) -> None:
     assert result.status == "robots_disallowed"
 
 
+def test_robots_checked_on_redirect_to_another_host(make_fetcher) -> None:
+    # www.monitor.al/rss -> monitor.al/feed/: the target host's robots.txt decides.
+    target = "https://portal.example.com/feed/"
+    handler = feed_server(
+        {
+            FEED: (301, b"", {"location": target}),
+            "https://portal.example.com/robots.txt": (
+                200,
+                b"User-agent: *\nDisallow: /feed/\n",
+                {},
+            ),
+            target: (200, fixture_bytes("atom.xml"), {}),
+        }
+    )
+    result = make_fetcher(handler, respect_robots=True).fetch(FEED)
+    assert result.status == "robots_disallowed" and not result.body
+    assert result.final_url == target and target in (result.error or "")
+
+
+def test_robots_checked_on_redirect_within_host(make_fetcher) -> None:
+    allowed = "https://portali.example.com/rss"
+    handler = feed_server(
+        {
+            "https://portali.example.com/robots.txt": (
+                200,
+                b"User-agent: *\nDisallow: /feed/\n",
+                {},
+            ),
+            allowed: (301, b"", {"location": "/feed/"}),
+            FEED: (200, fixture_bytes("atom.xml"), {}),
+        }
+    )
+    result = make_fetcher(handler, respect_robots=True).fetch(allowed)
+    assert result.status == "robots_disallowed"
+
+
+def test_redirect_allowed_by_target_robots_is_followed(make_fetcher) -> None:
+    target = "https://portal.example.com/feed/"
+    calls: list[str] = []
+    inner = feed_server(
+        {
+            FEED: (301, b"", {"location": target}),
+            "https://portal.example.com/robots.txt": (200, b"User-agent: *\nAllow: /\n", {}),
+            target: (200, fixture_bytes("atom.xml"), {}),
+        }
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return inner(request)
+
+    result = make_fetcher(handler, respect_robots=True).fetch(FEED)
+    assert result.status == "ok" and result.final_url == target
+    assert "https://portal.example.com/robots.txt" in calls
+
+
 def test_robots_404_means_allowed(make_fetcher) -> None:
     handler = feed_server({FEED: (200, fixture_bytes("atom.xml"), {})})
     assert make_fetcher(handler, respect_robots=True).fetch(FEED).status == "ok"

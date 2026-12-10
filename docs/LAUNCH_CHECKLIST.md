@@ -125,7 +125,7 @@ The steps below are for the server path.
 
 ## 6. Known limitations at launch
 
-- Coverage still leans to Kosovo: 13 of 19 enabled sources are Kosovo-based, 5 Albanian, 1 North Macedonian. Top Channel, A2 CNN, TV Klan and Report TV, major Albanian broadcasters, have no usable feed (docs/SOURCES.md).
+- Coverage still leans to Kosovo: 14 of 22 enabled sources are Kosovo-based, 7 Albanian, 1 North Macedonian (2026-12-10; Gazeta Express and Monitor answer automated requests with 403). Top Channel, A2 CNN, TV Klan and Report TV, major Albanian broadcasters, have no usable feed (docs/SOURCES.md).
 - Stories group paraphrased coverage of one event with TF-IDF and name guards, not embeddings: some paraphrases stay separate stories, and "X meets Y" / "X meets Z" on the same day can merge ([ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)). `gjurme stories-review` checks it on live data.
 - Tone and entities are machine-generated from headline and excerpt only, and can be wrong; the methodology page says so.
 - One server: the recovery point is the last nightly backup.
