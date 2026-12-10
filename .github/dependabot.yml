@@ -1,16 +1,20 @@
 # Weekly dependency updates. Minor/patch updates are grouped to keep PR noise low; majors arrive
 # as individual PRs. CI (tests + audits) gates every update. Majors that are known to be blocked
 # are ignored until the blocker is gone (re-check when bumping the blocker; docs/DECISIONS.md).
+# Every entry waits 7 days before proposing a new release (cooldown), so a hijacked release is
+# usually pulled before it reaches us; security updates ignore the cooldown.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /backend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       python: { patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       npm: { patterns: ["*"], update-types: [minor, patch] }
     ignore:
@@ -28,6 +32,7 @@ updates:
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     ignore:
       # Runtimes move between LTS lines deliberately (odd Node majors are never LTS).
       - dependency-name: node
@@ -37,3 +42,4 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }

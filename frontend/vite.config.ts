@@ -7,6 +7,16 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import { interfaceStrings, parseCatalog } from "./src/shared/i18n/extract.ts";
 
 /**
+ * The robots.txt rules. The site is a single-page app: a page's content comes from the public
+ * API, so a search engine that renders the page (Googlebot, Bingbot) must be allowed to fetch
+ * /api/v1/ or every story renders empty for it. The API's own answers carry
+ * `X-Robots-Tag: noindex` (backend/src/gjurme/api/app.py), so the JSON is fetched but never
+ * listed. The admin API, the API docs and the share pages stay closed: in robots.txt the
+ * longest matching rule wins.
+ */
+export const ROBOTS_RULES = ["User-agent: *", "Allow: /", "Allow: /api/v1/", "Disallow: /api/v1/admin", "Disallow: /api/"];
+
+/**
  * Emits robots.txt and, when the deployment URL is known at build time (VITE_PUBLIC_URL), the
  * absolute og:image. Canonical links and og:url are set per page (shared/hooks/useTitle): one
  * built into index.html would declare every route a copy of the home page. The sitemap is built
@@ -22,11 +32,43 @@ function seoFiles(publicUrl: string | undefined): Plugin {
       return [{ tag: "meta", attrs: { property: "og:image", content: `${base}/og-image.png` }, injectTo: "head" }];
     },
     generateBundle() {
-      const robots = ["User-agent: *", "Allow: /", "Disallow: /api/"];
+      const robots = [...ROBOTS_RULES];
       if (base) robots.push(`Sitemap: ${base}/sitemap.xml`);
       this.emitFile({ type: "asset", fileName: "robots.txt", source: robots.join("\n") + "\n" });
     },
   };
+}
+
+/**
+ * Vercel Web Analytics (cookieless, no personal data). The script is served by Vercel itself from
+ * the same origin, so it exists only in a Vercel deploy (VERCEL=1 during its build): not in dev,
+ * not in the Docker/Caddy build, not in CI or the e2e build. The script also counts the route
+ * changes the SPA makes with the History API. Same origin, so the CSP (script-src/connect-src
+ * 'self') needs no change.
+ */
+function vercelAnalytics(): Plugin {
+  return {
+    name: "gjurme-vercel-analytics",
+    apply: "build",
+    transformIndexHtml() {
+      if (!process.env.VERCEL) return [];
+      return [{ tag: "script", attrs: { defer: true, src: "/_vercel/insights/script.js" }, injectTo: "head" }];
+    },
+  };
+}
+
+/**
+ * Microsoft Clarity's project (heatmaps and recordings, cookieless; src/app/clarity.ts, ADR-036).
+ * Set for the production deploy on Vercel only: not in dev, CI, the e2e build, preview deploys or
+ * the Docker/Caddy image. A VITE_CLARITY_ID set in Vercel overrides it; set it empty to turn
+ * Clarity off. The CSP in vercel.json and the Caddyfile allows its hosts.
+ */
+const CLARITY_PROJECT = "zga1xwudy1";
+
+function clarityProject(): void {
+  if (process.env.VITE_CLARITY_ID === undefined && process.env.VERCEL_ENV === "production") {
+    process.env.VITE_CLARITY_ID = CLARITY_PROJECT;
+  }
 }
 
 /**
@@ -75,9 +117,10 @@ function vercelPublicUrl(): void {
 
 export default defineConfig(({ mode }) => {
   vercelPublicUrl();
+  clarityProject();
   const env = loadEnv(mode, process.cwd(), "VITE_");
   return {
-    plugins: [translations(), react(), seoFiles(env.VITE_PUBLIC_URL)],
+    plugins: [translations(), react(), seoFiles(env.VITE_PUBLIC_URL), vercelAnalytics()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
       port: 5173,

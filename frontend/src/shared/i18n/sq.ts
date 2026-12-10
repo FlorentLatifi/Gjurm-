@@ -44,6 +44,12 @@ export const sq: Record<string, string> = {
   Sources: "Mediat",
   Articles: "Artikujt",
   Methodology: "Metodologjia",
+  "Who we are": "Kush jemi",
+  "Who runs GJURMË, how it is funded, how outlets can reply and how corrections work.":
+    "Kush e drejton GJURMË-n, si financohet, si mund të përgjigjen mediat dhe si funksionojnë korrigjimet.",
+  Privacy: "Privatësia",
+  "What GJURMË keeps about its readers: on the server, in your browser, and at its providers.":
+    "Çfarë ruan GJURMË për lexuesit: në server, në shfletuesin tuaj dhe te ofruesit e hostimit.",
 
   // --- states ----------------------------------------------------------------------------
   Loading: "Po ngarkohet",
@@ -253,6 +259,8 @@ export const sq: Record<string, string> = {
     "Raportuar së pari {when} (nuk dihet cila media ishte e para)",
   "(AI summary)": "(përmbledhje nga AI)",
   "(AI summary, in English)": "(përmbledhje nga AI, në anglisht)",
+  "(AI summary of {n} outlet's reports; it can be wrong, read them below)": "(përmbledhje nga AI e raportimit të {n} medias; mund të ketë gabime, lexoni burimet më poshtë)",
+  "(AI summary of {n} outlets' reports; it can be wrong, read them below)": "(përmbledhje nga AI e raportimeve të {n} mediave; mund të ketë gabime, lexoni burimet më poshtë)",
   Timeline: "Kronologjia",
   "Who reported it, and when — each mark is one report.": "Kush e raportoi dhe kur — çdo shenjë është një raportim.",
   "Related stories": "Lajme të ngjashme",
@@ -294,7 +302,6 @@ export const sq: Record<string, string> = {
   "Stories one side — or one country's outlets — barely covered.":
     "Lajme që njëra anë — ose mediat e një shteti — mezi i prekën.",
   "No blindspot in this period.": "Asnjë pikë e verbër në këtë periudhë.",
-  "All blindspots": "Të gjitha pikat e verbra",
   "Which outlets you read here, by perspective and region.": "Cilat media lexoni këtu, sipas këndvështrimit dhe rajonit.",
   "You opened {n} article recently.": "Kohët e fundit hapët {n} artikull.",
   "You opened {n} articles recently.": "Kohët e fundit hapët {n} artikuj.",
@@ -440,6 +447,10 @@ export const sq: Record<string, string> = {
     "Temat, toni dhe emrat caktohen nga rregulla fjalësh kyçe, jo nga një model AI — merrini si tregues të përafërt.",
   "{share} of recent articles were analysed by keyword rules, not by an AI model — treat them as rough indications.":
     "{share} e artikujve të fundit u analizuan me rregulla fjalësh kyçe, jo nga një model AI — merrini si tregues të përafërt.",
+  "Every article on the front page was analysed by an AI model; {rules} of all recent articles by keyword rules — treat those as rough indications.":
+    "Të gjitha lajmet në kryefaqe u analizuan me AI; {rules} e të gjithë artikujve të fundit me rregulla fjalësh kyçe — analiza me rregulla është vetëm tregues i përafërt.",
+  "{ai} of the front page’s articles were analysed by an AI model, the rest by keyword rules, as were {rules} of all recent articles — treat those as rough indications.":
+    "{ai} e lajmeve në kryefaqe u analizuan me AI; pjesa tjetër me rregulla fjalësh kyçe, si edhe {rules} e të gjithë artikujve të fundit — analiza me rregulla është vetëm tregues i përafërt.",
   "How GJURMË collects, analyses and presents news data, and its limitations.":
     "Si i mbledh, i analizon dhe i paraqet GJURMË të dhënat e lajmeve, dhe kufizimet e saj.",
   "Pipeline freshness and source health.": "Freskia e mbledhjes dhe gjendja e burimeve.",
