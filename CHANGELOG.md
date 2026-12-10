@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (ingestion, 2026-12-10)
+- **robots.txt is checked at every redirect target, not only at the address in `sources.yaml`.** The fetcher followed a feed's 301 or 302 to another path or host without reading that path's or host's robots.txt: Monitor's `www.monitor.al/rss` (which `www.monitor.al`'s robots.txt allowed, while it disallowed `/feed/`) now redirects to `monitor.al/feed/`, whose robots.txt was never consulted. A redirect target that robots.txt disallows ends the fetch as `robots_disallowed`, naming the target; the redirect target's robots.txt is cached per origin like the first one.
+
 ### Changed (deploy, 2026-12-09)
 - **`requirements.txt` is no longer committed.** Vercel's install step (`deploy/scripts/vercel-install.sh`) writes it from `backend/uv.lock` before Vercel installs the API's packages ([ADR-027](docs/DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions), amended). Dependabot updates only the lock, so CI's check that the two files matched failed each of its updates to a production package. The check is gone with the file.
 
