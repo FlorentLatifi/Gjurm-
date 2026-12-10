@@ -109,7 +109,10 @@ def test_request_shape_and_success(server: str) -> None:
     assert sent["output_config"]["format"] == {"type": "json_schema", "schema": OUTPUT_JSON_SCHEMA}
     assert sent["thinking"] == {"type": "disabled"}
     assert sent["messages"] == [{"role": "user", "content": "<article>x</article>"}]
-    assert FakeAnthropic.headers_seen[0]["x-api-key"] == "sk-test"
+    # SDK 2.x (API version 2026-10-21) sends the key as a bearer token, not in X-Api-Key
+    headers = FakeAnthropic.headers_seen[0]
+    assert headers["authorization"] == "Bearer sk-test" and "x-api-key" not in headers
+    assert headers["anthropic-version"] == "2026-10-21"
 
     assert result.request_id == "req_123"
     assert result.usage.cache_read_tokens == 1450 and result.usage.output_tokens == 210
