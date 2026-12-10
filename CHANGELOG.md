@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (dependencies, 2026-12-10)
+- **Anthropic SDK 1.17 → 2.16**, which moves Claude requests to API version `2026-10-21` ([migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21)). Nothing in GJURMË's requests changes: they send no `temperature`, `top_p` or `top_k`, no documents or citations, and messages as plain dicts. The SDK now sends the API key as `Authorization: Bearer` instead of `X-Api-Key`; the Claude API accepts either, and `ANTHROPIC_BASE_URL` points at `api.anthropic.com` unless an operator sets a gateway, which would then have to read `Authorization`. The wire test now checks the new header and the API version. The SDK's license is Apache 2.0 from this major (MIT before).
+
 ### Changed (deploy, 2026-12-09)
 - **`requirements.txt` is no longer committed.** Vercel's install step (`deploy/scripts/vercel-install.sh`) writes it from `backend/uv.lock` before Vercel installs the API's packages ([ADR-027](docs/DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions), amended). Dependabot updates only the lock, so CI's check that the two files matched failed each of its updates to a production package. The check is gone with the file.
 
