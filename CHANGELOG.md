@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (dependencies, 2026-12-10)
+- **Anthropic SDK 1.17 → 2.16**, which moves Claude requests to API version `2026-10-21` ([migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21)). Nothing in GJURMË's requests changes: they send no `temperature`, `top_p` or `top_k`, no documents or citations, and messages as plain dicts. The SDK now sends the API key as `Authorization: Bearer` instead of `X-Api-Key`; the Claude API accepts either, and `ANTHROPIC_BASE_URL` points at `api.anthropic.com` unless an operator sets a gateway, which would then have to read `Authorization`. The wire test now checks the new header and the API version. The SDK's license is Apache 2.0 from this major (MIT before).
+
 ### Changed (free-plan headroom, 2026-11-18)
 Neon's free compute (100 CU-hours a month, awake 5 minutes after the last query) was at risk once readers came: a steady audience would keep the database awake all day (≈ 180 CU-hours) and Neon would stop it until the next month ([ADR-037](docs/DECISIONS.md#adr-037-keep-neon-asleep-between-pipeline-runs)).
 - **CDN lifetimes timed to the pipeline.** Public API answers, `/api/v1/status` and the sitemap stay on Vercel's CDN until 2 minutes after the next run should end (at most `CDN_CACHE_SECONDS`, now 1800 on Vercel, was a fixed 300), so the popular answers are fetched again while the run keeps the database awake, and readers see a run's news about 2 minutes after it. `stale-while-revalidate` is one interval and `stale-if-error` 7 days (`CDN_STALE_IF_ERROR_SECONDS`): the site stays readable from the CDN if the database is unreachable. Browsers keep `max-age=60` (status 30).
