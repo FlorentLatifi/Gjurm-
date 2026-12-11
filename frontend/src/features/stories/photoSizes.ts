@@ -76,7 +76,10 @@ export function outletSizes(src: string): string | undefined {
     return undefined;
   }
   if (url.protocol !== "https:") return undefined;
-  return RULES[url.hostname]?.(url) ?? undefined;
+  // Own keys only: the address comes from an outlet's feed, and a host named "__proto__" or
+  // "constructor" would otherwise look up (and call) Object.prototype's members.
+  const rule = Object.hasOwn(RULES, url.hostname) ? RULES[url.hostname] : undefined;
+  return rule?.(url) ?? undefined;
 }
 
 /** How wide each cover is drawn (stories.css): what the browser picks a size from. */

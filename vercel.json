@@ -35,12 +35,12 @@
       "destination": "/api/index?__path=api/:path*"
     },
     {
-      "source": "/health/:path*",
-      "destination": "/api/index?__path=health/:path*"
-    },
-    {
       "source": "/health",
       "destination": "/api/index?__path=health"
+    },
+    {
+      "source": "/health/:path*",
+      "destination": "/api/index?__path=health/:path*"
     },
     {
       "source": "/:path((?!api/|assets/|_vercel/).*)",

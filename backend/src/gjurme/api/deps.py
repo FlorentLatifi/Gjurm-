@@ -3,11 +3,13 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, timedelta
-from typing import Annotated, Any
+from types import UnionType
+from typing import Annotated, Any, Union, get_args, get_origin
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, Query, Request
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from gjurme.analytics.queries import Range
@@ -48,7 +50,10 @@ def date_range(
         int | None, Query(ge=1, le=MAX_RANGE_DAYS, description="Window length ending at `to`")
     ] = None,
     source: Annotated[
-        list[str] | None, Query(description="Restrict to source slugs", max_length=20)
+        # the pattern is checked below, with an error naming the slug; declared here too, so
+        # the OpenAPI schema does not call an invalid slug valid
+        list[Annotated[str, Field(json_schema_extra={"pattern": SLUG_PATTERN})]] | None,
+        Query(description="Restrict to source slugs", max_length=20),
     ] = None,
 ) -> Range:
     today = local_today(settings)
@@ -86,32 +91,53 @@ def cached(request: Request, compute: Callable[[], Any]) -> Any:
 def cache_key(request: Request) -> str:
     """Path plus the endpoint's own query parameters, sorted, numbers normalized.
 
-    Unknown parameters are left out and "007" counts as "7": otherwise ``?x=<random>`` (or a
-    padded number) misses the cache on every request and turns each into database work.
+    Unknown parameters are left out and an integer parameter's "007" counts as "7": otherwise
+    ``?x=<random>`` (or a padded number) misses the cache on every request and turns each into
+    database work. Only parameters declared as integers are normalized: a search for "007" is
+    not a search for "7".
     """
     names = _query_names(request.scope.get("route"))
     pairs = sorted(
-        (name, str(int(value)) if value.isdigit() else value)
+        (name, _normalized(value) if names[name] else value)
         for name, value in request.query_params.multi_items()
         if name in names
     )
     return request.url.path + "?" + urlencode(pairs)
 
 
-_ROUTE_PARAMS: dict[int, frozenset[str]] = {}
+def _normalized(value: str) -> str:
+    """An integer's canonical spelling. ASCII digits only: ``str.isdigit`` accepts "²", which
+    ``int()`` rejects, and stripping zeros needs no ``int()`` (nor its 4300-digit limit)."""
+    if value.isascii() and value.isdigit():
+        return value.lstrip("0") or "0"
+    return value
 
 
-def _query_names(route: Any) -> frozenset[str]:
-    """Query parameter names a route accepts, its dependencies' included (computed once)."""
+# route id -> {query parameter name: declared as an integer}
+_ROUTE_PARAMS: dict[int, dict[str, bool]] = {}
+
+
+def _query_names(route: Any) -> dict[str, bool]:
+    """Query parameters a route accepts, its dependencies' included, each with whether it is an
+    integer (computed once per route)."""
     if route is None:
-        return frozenset()
+        return {}
     names = _ROUTE_PARAMS.get(id(route))
     if names is None:
-        found: set[str] = set()
+        found: dict[str, bool] = {}
         stack = [route.dependant]
         while stack:
             dependant = stack.pop()
-            found.update(p.alias for p in dependant.query_params)
+            for param in dependant.query_params:
+                found[param.alias] = _is_int(param.field_info.annotation)
             stack.extend(dependant.dependencies)
-        names = _ROUTE_PARAMS[id(route)] = frozenset(found)
+        names = _ROUTE_PARAMS[id(route)] = found
     return names
+
+
+def _is_int(annotation: Any) -> bool:
+    """``int`` or ``int | None``."""
+    if annotation is int:
+        return True
+    args = [a for a in get_args(annotation) if a is not type(None)]
+    return get_origin(annotation) in (Union, UnionType) and args == [int]

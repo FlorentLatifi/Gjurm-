@@ -56,7 +56,10 @@ def original_path(path: str, query: str) -> tuple[str, str]:
     params = parse_qsl(query, keep_blank_values=True)
     asked = [value for key, value in params if key == PATH_PARAM]
     if asked:
-        path = "/" + asked[0].lstrip("/")
+        # vercel.json's "/health/:path*" also matches "/health", with an empty capture: the
+        # trailing slash it leaves made the app redirect to "/health", which matched again (an
+        # endless loop of 307s). No route ends in a slash.
+        path = "/" + asked[0].strip("/")
         query = urlencode([(key, value) for key, value in params if key != PATH_PARAM])
     if match := _STORY_PREVIEW.match(path):
         path = f"/api/share/stories/{match.group(1)}"

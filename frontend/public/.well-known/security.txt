@@ -1,0 +1,5 @@
+# GJURMË security contact (RFC 9116). Renew "Expires" before it passes (docs/SECURITY.md).
+Contact: https://github.com/FlorentLatifi/Gjurm-/security/advisories/new
+Expires: 2027-12-11T00:00:00.000Z
+Policy: https://github.com/FlorentLatifi/Gjurm-/blob/HEAD/docs/SECURITY.md#reporting-a-vulnerability
+Preferred-Languages: en, sq

@@ -54,6 +54,24 @@ def test_ingest_is_idempotent_and_isolates_failures(
         assert broken is not None and broken.consecutive_failures == 2 and broken.is_active
 
 
+def test_a_fetcher_bug_on_one_source_does_not_stop_the_others(
+    db: sessionmaker[Session], settings: Settings, make_fetcher
+) -> None:
+    with db() as s, s.begin():
+        add_source(s, "good", "https://good.example.com/feed/")
+        add_source(s, "buggy", "https://buggy.example.com/feed/")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "buggy.example.com":
+            raise RuntimeError("unexpected bug")  # not an httpx error: escapes FeedFetcher
+        return httpx.Response(200, content=fixture_bytes("wordpress_sq.xml"))
+
+    stats = ingest_all(db, make_fetcher(handler), settings)
+    by_slug = {x.slug: x for x in stats.sources}
+    assert by_slug["good"].status == "ok" and by_slug["good"].items_new == 3
+    assert by_slug["buggy"].status == "network_error"
+
+
 def test_not_modified_keeps_validators_and_counts_as_success(db, settings, make_fetcher) -> None:
     with db() as s, s.begin():
         add_source(s, "cond", "https://cond.example.com/feed/")

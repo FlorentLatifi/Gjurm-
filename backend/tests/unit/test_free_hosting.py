@@ -66,6 +66,10 @@ def test_serverless_defaults_are_a_valid_production_configuration(
         ("/api/v1/stories", f"days=3&{PATH_PARAM}=api/v1/stories", ("/api/v1/stories", "days=3")),
         ("/api/index", f"days=3&{PATH_PARAM}=api/v1/stories", ("/api/v1/stories", "days=3")),
         ("/api/index", f"{PATH_PARAM}=health", ("/health", "")),
+        # "/health/:path*" matching "/health" leaves a trailing slash (and Vercel adds the
+        # capture as ?path=): served as "/health", not redirected back to itself
+        ("/api/index", f"{PATH_PARAM}=health/&path=", ("/health", "path=")),
+        ("/api/index", f"{PATH_PARAM}=api/v1/stories/", ("/api/v1/stories", "")),
         (
             "/api/index",
             f"{PATH_PARAM}=api/v1/search&q=k%C3%ABrkim",
@@ -232,3 +236,19 @@ def test_the_free_paths_story_settings_default_to_the_codes() -> None:
     }
     for name, value in found.items():
         assert float(value) == Settings.model_fields[name.lower()].default, name
+
+
+def test_health_through_the_function_is_not_a_redirect_loop() -> None:
+    # Vercel served /health as /api/index?__path=health/&path= (a capture-less "/health/:path*")
+    app = VercelPaths(
+        create_app(
+            Settings(_env_file=None, gjurme_env="test", database_url="postgresql+psycopg://u:p@h/x")
+        )
+    )
+    resp = TestClient(app).get(f"{FUNCTION}?{PATH_PARAM}=health/&path=", follow_redirects=False)
+    assert resp.status_code == 200 and resp.json()["status"] == "ok"
+
+
+def test_the_exact_health_rewrite_comes_before_the_wildcard() -> None:
+    sources = [r["source"] for r in VERCEL["rewrites"]]
+    assert sources.index("/health") < sources.index("/health/:path*")

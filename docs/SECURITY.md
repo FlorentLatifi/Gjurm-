@@ -16,11 +16,11 @@ GJURMË is a public, read-only analytics site with one operator. There are no us
 | HTML injection through the story share page | The only server-rendered HTML: every value (headline, outlet names, summary, URLs) passes through `html.escape(quote=True)`; the page has no scripts or styles and is sent with the API's `default-src 'none'` CSP; it carries metadata only, never excerpts. A test feeds it a `"><script>` headline. | `api/routers/share.py`, `tests/integration/test_stories.py` |
 | Clickjacking, MIME sniffing, referrer leaks | `frame-ancestors 'none'` / `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`; the API sends `default-src 'none'` | Caddyfile, `api/security.py` |
 | SQL injection | All values are bound parameters. The few composed fragments (sort order, group-by column, optional joins) come from fixed dictionaries or constants, never from input. Ruff's bandit rules (`S608`) are on, and each exception is justified in place. | `analytics/queries.py` |
-| Invalid input / resource exhaustion via queries | Pydantic-validated params: dates ≤ 366 days, page size ≤ 100, offsets bounded, search 2–120 chars, slugs by regex; 15 s statement timeout on every DB connection | `api/deps.py`, `api/routers/public.py`, `db/session.py` |
+| Invalid input / resource exhaustion via queries | Pydantic-validated params (the response-cache key normalizes only integer parameters, and only ASCII digits): dates ≤ 366 days, page size ≤ 100, offsets bounded, search 2–120 chars, slugs by regex; 15 s statement timeout on every DB connection | `api/deps.py`, `api/routers/public.py`, `db/session.py` |
 | Scraping / abuse / DoS of the API | Per-IP token buckets (300/min default, 90/min for search and admin), in-process response cache (2 min) keyed only by an endpoint's own parameters (`?x=<random>` cannot force a miss), one computation per key at a time, at most `API_MAX_CONCURRENT_COMPUTATIONS` (6) misses computed at once with a fast 503 + `Retry-After` beyond that, a 3 s wait for a database connection, bounded pool sizes and container memory limits. No WAF: a CDN such as Cloudflare in front is an option if needed. | `api/security.py`, compose |
 | Admin endpoint abuse | Bearer token of at least 32 chars (enforced at startup in staging/production), compared with `hmac.compare_digest`; separate rate-limit bucket; every admin action logged with the reason | `api/security.py`, `config.py` |
 | Operational data leaks | `/metrics` → 404 through Caddy; direct access needs the admin token when the request is public or carries `X-Forwarded-For`. Error responses never include stack traces or SQL. The publisher excerpt is never returned by the public API (tested). | `api/routers/ops.py`, tests |
-| SSRF via feeds (a feed or redirect pointing at internal hosts) | Only `http`/`https`; each redirect hop is re-validated, and its host must resolve to a public address (no private, loopback, link-local or metadata ranges); max 5 redirects; 5 MB response cap; 15 s timeout | `ingestion/fetcher.py`, `ingestion/normalize.py` |
+| SSRF via feeds (a feed or redirect pointing at internal hosts) | Only `http`/`https`; each redirect hop is re-validated, and its host must resolve to a public address (no private, loopback, link-local or metadata ranges); max 5 redirects; 5 MB response cap (robots.txt: read up to 512 KiB, the rest never downloaded); 15 s timeout | `ingestion/fetcher.py`, `ingestion/normalize.py` |
 | Malicious XML | feedparser on Python ≥ 3.7.1, where the SAX parser does not resolve external entities by default; size cap before parsing | `ingestion/feed_parser.py` |
 | Prompt injection through article text | The article is wrapped in tags with `<>&` escaped. The system prompt marks it as untrusted data. The output is constrained by a JSON schema, validated, and entities must be grounded in the text. The LLM has no tools and no side effects, so the worst case is a wrong label on one article. | `enrichment/` |
 | LLM budget drain | No public endpoint triggers LLM calls: enrichment runs only in the scheduler, on newly ingested articles, under a daily hard cap; the kill switch is admin-only | `enrichment/budget.py` |
@@ -48,6 +48,7 @@ GJURMË is a public, read-only analytics site with one operator. There are no us
 | No WAF or DDoS protection beyond rate limiting | Low-value target; cached, read-only responses. | Put a CDN in front (DNS change only). |
 | OpenAPI docs are public (`EXPOSE_DOCS=true`) | The API is public by design; the docs help reuse. | `EXPOSE_DOCS=false` hides them. |
 | Actions logs of the weekly live source check are public in a public repository | They contain only public headlines and statistics. | — |
+| DNS rebinding between the fetcher's address check and its connection (the host is resolved twice) | Feeds come from the curated `sources.yaml`, redirect targets are re-checked, and on a server the scheduler's internal networks reach only the database (which does not speak HTTP) and the optional local model. | Pin the checked address in the connection (a custom transport) if feeds ever come from users. |
 
 ## Verification (what was actually checked)
 
@@ -58,7 +59,7 @@ GJURMË is a public, read-only analytics site with one operator. There are no us
 
 ## Reporting a vulnerability
 
-Please open a private security advisory on the GitHub repository (Security → Report a vulnerability) rather than a public issue.
+Please open a private security advisory on the GitHub repository (Security → Report a vulnerability) rather than a public issue. The site publishes the same contact at `/.well-known/security.txt` (RFC 9116, `frontend/public/.well-known/security.txt`); its `Expires` date must be renewed before it passes (at most a year ahead).
 
 ## Pre-launch security checklist
 
@@ -69,3 +70,4 @@ Please open a private security advisory on the GitHub repository (Security → R
 - [ ] `curl -sI https://$DOMAIN` shows HSTS and CSP; `/metrics` returns 404; `/api/v1/admin/runs` without a token returns 401.
 - [ ] The host firewall allows only 22/80/443 (`ufw status`, or on Oracle `sudo iptables -L INPUT -n`, plus the Security List); `ssh root@server` with a password fails.
 - [ ] Off-site backup configured, or the risk of single-host backups consciously accepted.
+- [ ] `curl -s https://$DOMAIN/.well-known/security.txt` shows the contact, with an `Expires` date in the future.
