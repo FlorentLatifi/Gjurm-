@@ -37,7 +37,7 @@ flowchart LR
     SCHED --> PG
     SCHED -->|alerts| HOOK
     BK --> PG
-    GHA -->|/health/ready, /api/v1/status| CADDY
+    GHA -->|/health, /api/v1/status| CADDY
 ```
 
 Network isolation (production compose): `db` sits only on an `internal` network with no route out. `scheduler` and `backup` also join an `egress` network (feeds, LLM API, webhook, off-site storage). `api` reaches the database and nothing else. Only Caddy publishes ports (80/443).
@@ -135,7 +135,8 @@ backend/src/gjurme/
                        pricing, service (queue, cache, persistence)
   analytics/queries.py every analytical query (parameterized SQL)
   analytics/stories.py story feed, story detail, blindspots, source profiles
-  stories/             similarity (tokens, TF-IDF, name guards), clustering stage, review report
+  stories/             similarity (tokens, TF-IDF, name guards), clustering stage, review report,
+                       evaluation on labelled live news (export, scores)
   quality/checks.py    16 data-quality checks
   alerts/engine.py     alert rules, dedup, webhook delivery
   pipeline/            runner, advisory locking, scheduler loop, retention

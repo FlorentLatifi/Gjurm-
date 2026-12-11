@@ -227,7 +227,7 @@ Batching trades a little independence for volume: the model sees the other artic
 
 The stage's stats are the first model's, with `fallback` and `rules` added when those ran. Because every article ends up analysed either way, two signals say when the chain has slipped to the rules: a fatal error or open circuit breaker of the *fallback* model alerts and ends the run `partial` (`llm_fallback_fatal_error`, `llm_fallback_circuit_open`), and the quality check `rule_based_share_24h` warns when the rules analysed more than half of the last 24 hours and alerts above 90 %. A used-up quota is not counted by `enrichment_failure_rate_24h`.
 
-**Measure before switching.** *Actions → Free model quality → Run workflow* runs the live pipeline on GitHub's runner with Ollama and a model of your choice (default `gemma3:4b`, 1–40 articles, $0) and publishes the same review report as the Claude test, plus the time per article. A push that changes the provider or the workflow compares `gemma3:4b`, `qwen3:4b` and `gemma3:12b` in parallel jobs.
+**Measure before switching.** *Actions → Free model quality → Run workflow* runs the live pipeline on GitHub's runner with Ollama and a model of your choice (default `gemma3:4b`, 1–40 articles, $0) and publishes the same review report as the Claude test, plus the time per article. A push that changes the provider or the workflow compares `gemma3:4b`, `qwen3:4b` (with `reasoning_effort` = `none`, below) and `gemma3:12b` in parallel jobs.
 
 Measured with prompt v1.2 on 2026-10-17 (live headlines, GitHub's 4-core CPU runner, 10-minute stage limit):
 
@@ -236,6 +236,8 @@ Measured with prompt v1.2 on 2026-10-17 (live headlines, GitHub's 4-core CPU run
 | `gemma3:4b` | 15 of 15, no invalid JSON | 24 | Often ungrammatical ("Një kamioni zjarër pas një aksidenti ruti…"), and once a changed fact: a hammer became an axe in English and a lid ("kapak") in Albanian |
 | `gemma3:12b` | 8 of 8 (the time limit stopped the rest) | 78 | Fluent and faithful to the headline on all 8 |
 | `qwen3:4b` | 0 of 3 | — | Every answer cut off at `LLM_MAX_OUTPUT_TOKENS` (1,500): the model spends the budget on its reasoning before the JSON. The same happened with v1.1, so it is not usable as configured |
+
+`qwen3:4b` runs only with `reasoning_effort` = `none` (the *Free model quality* input; `LLM_REASONING_EFFORT` in the pipeline). Ollama's `qwen3:4b` is Qwen3-4B-Thinking-2507: on 2026-12-09, `low` changed nothing (0 of 4 analysed, every answer cut off at 1,500 tokens again), `none` analysed 15 of 15 in 43 s an article, about 250 tokens each, and its Albanian summaries are not reviewed yet. A push to the workflow runs it that way; a manual run sends only what is typed.
 
 For text readers see in Albanian, use Claude or `gemma3:12b`; `gemma3:4b` is a rough first pass only.
 
@@ -268,6 +270,65 @@ share = ⌈(daily limit − requests since the reset) / runs left until the rese
 The run's stats show it per model: `requests`, `request_cap`, `quota_capped`, `rate_limit_scope` and `quota` (`quota_day`, `resets_at`, `used_before_run`, `daily_limit`, `limit_source` = `configured` or `learned`, `limited`, `runs_left`, `cap`), for the fallback model under `fallback`.
 
 Worked example: Gemini with `LLM_REQUESTS_PER_DAY` = 250 and 5 articles a request, runs every 30 minutes. At 08:11 UTC (00:11 in California, 48 runs left) a run may send ⌈250 / 48⌉ = 6 requests, up to 30 articles; at 19:11 UTC with 160 used and 26 runs left, ⌈90 / 26⌉ = 4. About 25 articles every half hour get Gemini all day. If Groq's limits page (console.groq.com/settings/limits) shows 200,000 tokens a day for `openai/gpt-oss-120b`, that is about 60 articles at 3,100 tokens each: `LLM_FALLBACK_REQUESTS_PER_DAY` = 60 spreads them as one or two a run, and `LLM_FALLBACK_REQUESTS_PER_MINUTE` = 2 keeps those under 8,000 tokens a minute.
+
+## Measured quality
+
+How good the topic, tone and names are, measured on real news labelled by hand: `gjurme enrich-eval`.
+
+**Gold set** (`backend/tests/fixtures/enrich/gold.json`). 150 articles of 7 days (4–10 Dec 2026) drawn from the public API by `gjurme enrich-sample`: every outlet that published in the window (23), every topic the live analysis saw (each gets a few articles first, the rest follows their share), one article per story, seed 2026. The operator labels each with its primary topic (19 slugs), its tone and the proper names in its headline and opening lines, in the base form the prompt asks for, with a small labelling page (`tests/fixtures/enrich/label.template.html`, published as a private Claude artifact; keyboard: 1–9, 0, q–o for the topics, a/s/d for the tone). The labels follow the prompt's own rules ([above](#the-system-prompt-summary)). Only derived data is kept (ADR-003): headline, outlet, time, URL, labels; never the excerpt.
+
+**Recorded runs.** The *Enrichment evaluation* workflow (manual, $0) reads each article's excerpt from the database, keeps it in memory, and sends the articles to each analysis exactly as the ENRICH stage does (same prompt, same batching, `service.call_llm_batch`):
+
+| Analysis | How it runs |
+|---|---|
+| Keyword rules | `FakeProvider`, on the headline and the full excerpt in the recorded run; in CI anew on the headline and the input's words |
+| `gemini-flash-lite-latest` | the live site's model, its free tier, 5 articles a request as on the site (about 30 of its 250–300 requests a day) |
+| `gemma3:4b`, `qwen3:4b` | Ollama on GitHub's 4-core runner, CPU only, one article a request, four jobs a model; `qwen3:4b` with `reasoning_effort=none` |
+| Claude | not measured: there is no API key, and the live site does not use it |
+
+What a run keeps is derived data only: each answer's raw JSON, its status and latency, and each input's **tokens** (the distinct folded words of headline and excerpt, sorted). The grounding check reads nothing else of the text (`grounding.py` compares sets of folded words), so scoring a recorded answer against the tokens gives the same verdict as against the excerpt; a unit test holds that. The job log carries the run in tagged lines, and `gjurme enrich-eval --from-log <logs> --merge tests/fixtures/enrich/recorded-<date>.json` rebuilds it.
+
+**Scores**, all over every labelled article (no answer, or an invalid one, counts as wrong):
+
+- **Topic:** accuracy of `primary_topic`, and macro-F1 over the topics (each topic weighs the same, so the rare ones count).
+- **Tone:** accuracy of the three labels.
+- **Names:** precision and recall of the entities, after the pipeline's own parsing, repairs and grounding (`service._finish`). One name in another case form is one entity, as on the site (`entities.same_entity`: Kosova = Kosovës = Kosovën), and the type must match (an untyped figure is in `--json`). Gold names the input does not contain (a labeller who read on) are left out of recall: no model could have found them.
+- **Invented names:** names an answer gave that the text does not contain, which the grounding check dropped, per 100 articles. The site never shows them; they show how much a model makes up.
+- **Valid JSON:** answers that parsed into the schema, with how many needed a repair; an answer that is missing counts as invalid.
+- **Latency:** median and 90th percentile per article (a request for five articles counts a fifth for each).
+
+### Results (recorded 2026-12-11; 20 of 150 articles labelled, preliminary)
+
+**Without labels, over all 150 articles** (`backend/tests/fixtures/enrich/recorded-2026-12-11.json`):
+
+| Analysis | Answered | Valid JSON | Invented names / 100 articles | Articles with an invented name | Latency / article (median, p90) |
+|---|---|---|---|---|---|
+| `gemini-flash-lite-latest` (live site, 5 a request) | 130/150 | 100 % | 2.3 | 1.5 % | 2.0 s, 3.4 s |
+| Keyword rules (full text) | 150/150 | 100 % | 0 | 0 % | 1 ms, 1 ms |
+| `gemma3:4b` (Ollama, CPU) | 150/150 | 100 % | 16.7 | 16.0 % | 36.6 s, 54.7 s |
+| `qwen3:4b` (Ollama, CPU, `reasoning_effort=none`) | 150/150 | 100 % | 12.0 | 10.0 % | 55.6 s, 75.0 s |
+
+**Against the labels, 20 articles** (in brackets the 95 % Wilson interval: with 20 articles, one article is 5 points):
+
+| Analysis | Topic accuracy | Topic macro-F1 | Tone accuracy | Entity precision | Entity recall |
+|---|---|---|---|---|---|
+| `gemini-flash-lite-latest` | **60 %** (39–78) | 0.48 | **70 %** (48–85) | **68.6 %** | 58.5 % |
+| `gemma3:4b` | 40 % (22–61) | 0.31 | 70 % (48–85) | 45.3 % | 58.5 % |
+| `qwen3:4b` | 40 % (22–61) | 0.30 | 50 % (30–70) | 60.0 % | 51.2 % |
+| Keyword rules (full text) | 25 % (11–47) | 0.26 | 60 % (39–78) | 53.3 % | 78.0 %\* |
+
+What it shows so far:
+- **JSON is not the problem.** With structured output (`json_schema`) every answer of every model parsed, none needed a repair.
+- **The small local models invent names**: `gemma3:4b` gave a name the text does not contain in 16 % of the articles, `qwen3:4b` in 10 %, Gemini in 1.5 %. The grounding check dropped every one of them, so none reached the site; it is what the check is for.
+- **Gemini is the best of the free options on topic, tone and name precision**, the keyword rules the weakest on topic (they put a quarter of the labelled articles in the right one). The intervals overlap widely at 20 articles: the ranking is a direction, not a result, until more are labelled.
+- **Availability:** 20 of Gemini's 150 articles got no answer, 4 requests of 5 that its free tier answered with HTTP 5xx. On the site such articles wait for a later run; here they are left out of its scores and shown in *Answered*.
+- **Speed:** Gemini 1.4–2 s an article (five a request); the local models 35–56 s on GitHub's 4-core CPU runner, too slow for the live pipeline's 1,900 articles a day.
+
+\* **A known bias, being corrected.** The first 20 articles were labelled with the live analysis' names offered as suggestions, and that analysis was the keyword rules' for most of them: 15 of the 20 gold name lists are those suggestions unchanged, a few title fragments ("What Pompeii Reveals About") included. That favours the rules in entity recall. The labelling page now offers every analysis' names, none pre-selected, with a way to correct a name's form. The 20 are to be reviewed with it, and the other 130 labelled the same way. Topic and tone were never suggested.
+
+The baseline (`tests/fixtures/enrich/baseline.json`) holds these scores; it is rewritten as labels are added.
+
+**In CI** the `backend` job runs `gjurme enrich-eval --baseline tests/fixtures/enrich/baseline.json`: the keyword rules anew and every recorded answer through the current parsing and grounding code. No model is called, nothing costs anything, and the result is the same on every run. It fails when a score falls more than 2 points below the committed baseline, or the invented names rise by more than 2 per 100 articles: a change to the rules, the repairs, the grounding or the entity matching that lowers the quality stops the merge. A prompt or model change needs a new recorded run (the workflow, by hand), then a new baseline: `gjurme enrich-eval --write-baseline tests/fixtures/enrich/baseline.json`.
 
 ## Testing without a key
 

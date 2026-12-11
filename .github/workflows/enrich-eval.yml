@@ -1,0 +1,133 @@
+# Records a run of the analysis on the hand-labelled gold set (backend/tests/fixtures/enrich/gold.json)
+# for `gjurme enrich-eval`: the free hosted model the live site uses (LLM_BASE_URL / LLM_MODEL /
+# LLM_API_KEY, Gemini's free tier, five articles a request as on the site) and open-weight models
+# served by Ollama on GitHub's runner, the same way as Free model quality. Costs $0. Manual only.
+#
+# Each job reads the articles' excerpts from the database (DATABASE_URL, read-only, one query) and
+# keeps them in memory: the excerpts are never written to a file, a log or an artifact (ADR-003).
+# What the log carries between the RECORDED markers is derived data only: each answer's raw JSON,
+# status and latency, and each input's folded words (sorted, what the grounding check reads).
+# `gjurme enrich-eval --from-log <the job logs> --merge recorded-<date>.json` rebuilds the file
+# (docs/AI_ENRICHMENT.md, "Measured quality"); CI then scores the recorded answers on every push.
+name: Enrichment evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "hosted (Gemini + the keyword rules on the full text), local (Ollama) or both"
+        type: choice
+        options: [both, hosted, local]
+        default: both
+      local_models:
+        description: "Ollama model tags, as a JSON list"
+        type: string
+        default: '["gemma3:4b", "qwen3:4b"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enrich-eval
+  cancel-in-progress: false
+
+jobs:
+  hosted:
+    if: inputs.run != 'local'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      GJURME_ENV: test
+      LOG_FORMAT: text
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LLM_PROVIDER: openai_compatible
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_RESPONSE_FORMAT: ${{ vars.LLM_RESPONSE_FORMAT || 'json_schema' }}
+      LLM_REQUESTS_PER_MINUTE: ${{ vars.LLM_REQUESTS_PER_MINUTE || '10' }}
+      LLM_BATCH_SIZE: ${{ vars.LLM_BATCH_SIZE || '5' }}
+      LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+      - name: Record the hosted model and the keyword rules
+        run: |
+          if [ -z "$LLM_BASE_URL" ] || [ -z "$LLM_MODEL" ]; then
+            echo "::error::the LLM_BASE_URL and LLM_MODEL variables (the live site's model) are not set"
+            exit 1
+          fi
+          [ -n "$LLM_REASONING_EFFORT" ] || unset LLM_REASONING_EFFORT
+          uv run gjurme enrich-record --gold tests/fixtures/enrich/gold.json \
+            --out "$RUNNER_TEMP/recorded.json" --name "$LLM_MODEL (live site, ${LLM_BATCH_SIZE} a request)" \
+            --rules --print-tag hosted
+      - name: Scores so far
+        if: always()
+        run: |
+          uv run gjurme enrich-eval --recorded "$RUNNER_TEMP/recorded.json" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "No labelled article yet: label the gold set, then run enrich-eval." >> "$GITHUB_STEP_SUMMARY"
+
+  local:
+    if: inputs.run != 'hosted'
+    name: local (${{ matrix.model }}, shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.local_models) }}
+        shard: [0, 1, 2, 3]
+    services:
+      ollama:
+        image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+        env:
+          OLLAMA_CONTEXT_LENGTH: "8192"
+          OLLAMA_KEEP_ALIVE: "2h"
+        ports: ["11434:11434"]
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      GJURME_ENV: test
+      LOG_FORMAT: text
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      MODEL: ${{ matrix.model }}
+      SHARD: ${{ matrix.shard }}
+      LLM_PROVIDER: openai_compatible
+      LLM_BASE_URL: http://localhost:11434/v1
+      LLM_RESPONSE_FORMAT: json_schema
+      LLM_BATCH_SIZE: "1"
+      LLM_TIMEOUT_SECONDS: "600"
+      # qwen3:4b on Ollama thinks until the token limit unless told not to (CHANGELOG, 2026-12-09)
+      LLM_REASONING_EFFORT: ${{ matrix.model == 'qwen3:4b' && 'none' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Download the model
+        run: |
+          MODEL="$(echo "$MODEL" | xargs)"
+          if ! [[ "$MODEL" =~ ^[A-Za-z0-9._:/-]{1,80}$ ]]; then echo "::error::invalid model tag"; exit 1; fi
+          for _ in $(seq 30); do curl -fsS http://localhost:11434/api/version && break; sleep 2; done
+          curl -fsS --max-time 1200 http://localhost:11434/api/pull -d "{\"model\": \"$MODEL\", \"stream\": false}"
+      - run: uv sync --frozen --no-dev
+      - name: Record the model (a quarter of the gold set)
+        run: |
+          export LLM_MODEL="$(echo "$MODEL" | xargs)"
+          [ -n "$LLM_REASONING_EFFORT" ] || unset LLM_REASONING_EFFORT
+          uv run gjurme enrich-record --gold tests/fixtures/enrich/gold.json \
+            --out "$RUNNER_TEMP/recorded.json" --name "$LLM_MODEL (Ollama, CPU runner)" --shard "$SHARD/4" \
+            --print-tag "local-$LLM_MODEL-$SHARD"

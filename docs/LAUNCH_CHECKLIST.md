@@ -8,7 +8,8 @@ Legend: ✅ done and verified (evidence linked) · 👤 needs the owner (account
 |---|---|---|
 | ✅ | Pipeline: ingest → process → enrich → cluster → quality → alerts | 300 backend tests incl. 109 against PostgreSQL ([TESTING.md](TESTING.md)) |
 | ✅ | Real sources work | [Source validation run](https://github.com/FlorentLatifi/Gjurm-/actions/runs/36046867715): 5 feeds verified, 91 live articles, 0 rejects |
-| ✅ | Claude integration (request shape, parsing, errors, cost) | Wire-level tests with the real SDK. **Output quality on real articles not yet evaluated** (needs a key, see 3.1). |
+| ✅ | Claude integration (request shape, parsing, errors, cost) | Wire-level tests with the real SDK. Claude's output quality on real articles not evaluated (no key). |
+| ✅ | Analysis quality measured (free models and rules) | `gjurme enrich-eval` on hand-labelled live articles, in CI against a baseline ([AI_ENRICHMENT.md](AI_ENRICHMENT.md#measured-quality)). **Preliminary: 20 of 150 labelled**; label the rest with the labelling page, then rewrite the baseline. |
 | ✅ | Site works and is accessible | 72 Playwright tests (36 scenarios × desktop and phone) incl. axe-core on every page; 53 component tests |
 | ✅ | Stories group the same event across outlets | Live feeds: 123 articles → 13 multi-outlet stories, all correct ([ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)) |
 | ✅ | Fast and stable on a slow phone | 1.6 Mbit/s, 150 ms, CPU 4× slower: first story 2.0–2.4 s, LCP ≤ 2.0 s, layout shift 0.002 ([TESTING.md](TESTING.md#frontend-cold-loads-on-a-slow-phone)); bundle budgets enforced in CI |
@@ -125,7 +126,7 @@ The steps below are for the server path.
 
 ## 6. Known limitations at launch
 
-- Coverage still leans to Kosovo: 13 of 19 enabled sources are Kosovo-based, 5 Albanian, 1 North Macedonian. Top Channel, A2 CNN, TV Klan and Report TV, major Albanian broadcasters, have no usable feed (docs/SOURCES.md).
+- Coverage still leans to Kosovo: 14 of 22 enabled sources are Kosovo-based, 7 Albanian, 1 North Macedonian (2026-12-10; Gazeta Express and Monitor answer automated requests with 403). Top Channel, A2 CNN, TV Klan and Report TV, major Albanian broadcasters, have no usable feed (docs/SOURCES.md).
 - Stories group paraphrased coverage of one event with TF-IDF and name guards, not embeddings: some paraphrases stay separate stories, and "X meets Y" / "X meets Z" on the same day can merge ([ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)). `gjurme stories-review` checks it on live data.
 - Tone and entities are machine-generated from headline and excerpt only, and can be wrong; the methodology page says so.
 - One server: the recovery point is the last nightly backup.

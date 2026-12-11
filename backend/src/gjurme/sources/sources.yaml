@@ -62,13 +62,13 @@ sources:
     discovery_urls: [https://www.gazetaexpress.com/]
     language: sq
     country: XK
-    enabled: true
+    enabled: false
     ownership: media_group
     owner: "Media Works (Media A.B.C. Holding B.V.)"
     bias: center
     factuality: mixed
     ratings_note: "Editorial review 2026-10-25 (AI-assisted, commissioned by the operator). Sampled headlines (21–25 Oct 2026, n=16) are neutral and cover all parties. Former director Berat Buzhala was a PDK member of parliament (2010–13) and the largest shareholder 2018–21; ownership has since passed to a Dutch holding linked to the ABC group (Media Ownership Monitor). Factuality mixed: among the most complained-about outlets at the Kosovo Press Council in 2020–21 (18 complaints, Çohu) and found in breach of the right of reply in an NGO Aktiv case. Confidence: low (perspective), medium (factuality). Next review 2027-01. Evidence: docs/RATINGS.md."
-    notes: "Verified 2026-09-24 — 10 items (short window; frequent polling needed). Disabled 2026-11-17: HTTP 403 to automated requests for days, from the free pipeline's GitHub runners and in the Source validation runs alike; auto-disabled after 20 failures in a row. Not circumvented. The weekly validation shows when the feed answers again; then set enabled: true. 2026-11-18: Source validation from GitHub's runners: RSS answers again, 10 items; enabled."
+    notes: "Verified 2026-09-24 — 10 items (short window; frequent polling needed). Disabled 2026-11-17: HTTP 403 to automated requests for days, from the free pipeline's GitHub runners and in the Source validation runs alike; auto-disabled after 20 failures in a row. Not circumvented. The weekly validation shows when the feed answers again; then set enabled: true. 2026-11-18: Source validation from GitHub's runners: RSS answers again, 10 items; enabled. Disabled again 2026-12-10: HTTP 403 to automated requests for the homepage and /feed/ since 2026-12-02 (last success 2026-12-02 11:31 UTC), auto-disabled after 48 failures in a row. Not circumvented (no other User-Agent, no proxy); the outlet is to be asked to allow GjurmeBot. When the weekly validation shows the feed answering again, set enabled: true."
 
   - slug: kallxo
     name: Kallxo
@@ -502,9 +502,9 @@ sources:
 
   - slug: monitor
     name: Monitor
-    homepage_url: https://www.monitor.al/
-    feed_url: https://www.monitor.al/rss
-    discovery_urls: [https://www.monitor.al/]
+    homepage_url: https://monitor.al/
+    feed_url: https://monitor.al/feed/
+    discovery_urls: [https://monitor.al/]
     ownership: private
     owner: "Media Union LLC, wholly owned by Union Group (Leka family), per Media Ownership Monitor Albania"
     bias: unrated
@@ -512,8 +512,8 @@ sources:
     ratings_note: "Editorial review 2026-12-03 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031), from headlines of 19 Nov to 3 Dec 2026 that name a party or its leader. n=3: a business and economy weekly with almost no party politics in its headlines; too few to rate perspective, so it stays unrated. No party tie of the owners found. Factuality not rated: no record found either way. Next review 2027-01. Evidence: docs/RATINGS.md."
     language: sq
     country: AL
-    enabled: true
-    notes: "robots.txt disallows the feed path (2026-10-21). Respected — excluded. Albanian business and economy magazine. 2026-11-18: Source validation from GitHub's runners: /rss, which robots.txt allows, answers with 10 items; enabled."
+    enabled: false
+    notes: "robots.txt disallows the feed path (2026-10-21). Respected — excluded. Albanian business and economy magazine. 2026-11-18: Source validation from GitHub's runners: /rss, which robots.txt allows, answers with 10 items; enabled. 2026-12-10: the site moved to monitor.al (www.monitor.al/rss redirects to monitor.al/feed/, which answers RSS in a browser); addresses updated. Disabled: HTTP 403 to automated requests (a Cloudflare challenge) since 2026-12-08 17:31 UTC, auto-disabled after 25 failures in a row, and monitor.al/feed/ answers 403 too in the Source validation run from GitHub's runners (2026-12-10). Not circumvented; the outlet is to be asked to allow GjurmeBot. When the weekly validation shows the feed ok, set enabled: true."
 
   - slug: faktoje
     name: Faktoje.al
