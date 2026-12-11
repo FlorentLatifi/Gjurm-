@@ -135,7 +135,7 @@ function renderStrip() {
   $('strip').innerHTML = items.map((it, i) => {
     const l = labels[it.id];
     const cls = (l && l.skip) ? 'skip' : isDone(it.id) ? 'done' : '';
-    return `<button type="button" data-i="${i}" class="${cls}${i === cur ? ' cur' : ''}" aria-label="Artikulli ${it.id}">${it.id}</button>`;
+    return `<button type="button" data-i="${i}" class="${cls}${i === cur ? ' cur' : ''}" aria-label="Artikulli ${esc(it.id)}">${esc(it.id)}</button>`;
   }).join('');
   const n = items.filter(it => isDone(it.id)).length;
   $('count').textContent = `${n} / ${items.length}`;
@@ -149,11 +149,11 @@ function render() {
   $('title').textContent = it.title;
   $('link').href = /^https:\/\//.test(it.url) ? it.url : '#';
   $('topics').innerHTML = topics.map(([s, n], i) =>
-    `<button type="button" class="opt${draft.topic === s ? ' on' : ''}" data-t="${s}"><kbd>${keys[i]}</kbd>${esc(n)}</button>`).join('');
+    `<button type="button" class="opt${draft.topic === s ? ' on' : ''}" data-t="${esc(s)}"><kbd>${keys[i]}</kbd>${esc(n)}</button>`).join('');
   $('tone').innerHTML = tones.map(([v, n, k, c]) =>
-    `<button type="button" class="opt ${c}${draft.sentiment === v ? ' on' : ''}" data-s="${v}"><kbd>${k}</kbd>${n}</button>`).join('');
+    `<button type="button" class="opt ${c}${draft.sentiment === v ? ' on' : ''}" data-s="${esc(v)}"><kbd>${esc(k)}</kbd>${esc(n)}</button>`).join('');
   $('chips').innerHTML = draft.entities.map((e, i) =>
-    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${typeName[e.type]}</button></span>`).join('')
+    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${esc(typeName[e.type] || e.type)}</button></span>`).join('')
     || '<span class="note">Asnjë emër i propozuar.</span>';
   $('prev').disabled = cur === 0;
   renderStrip();
