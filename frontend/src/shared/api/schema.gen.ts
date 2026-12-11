@@ -1043,7 +1043,7 @@ export interface components {
             /** Message */
             message: string;
             /** Details */
-            details: unknown | null;
+            details?: unknown | null;
         };
         /** ErrorResponse */
         ErrorResponse: {

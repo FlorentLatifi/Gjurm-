@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
 from gjurme import __version__
+from gjurme.api.docs import add_docs
 from gjurme.api.edge_cache import EdgeClock, cdn_cache_control
 from gjurme.api.metrics import ApiMetrics, PipelineCollector
 from gjurme.api.routers.ops import admin_router, health_router
@@ -82,12 +83,15 @@ def create_app(
         title="GJURMË API",
         version=__version__,
         description=DESCRIPTION,
-        docs_url="/api/docs" if docs else None,
-        redoc_url="/api/redoc" if docs else None,
+        # the docs pages are added below, with pinned and integrity-checked assets (api/docs.py)
+        docs_url=None,
+        redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
         contact={"name": "GJURMË", "url": settings.contact_url},
         license_info={"name": "MIT (code). Article content belongs to its publishers."},
     )
+    if docs:
+        add_docs(app, openapi_url="/api/openapi.json", docs_url="/api/docs", redoc_url="/api/redoc")
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.cache = TTLCache(

@@ -144,6 +144,12 @@ describe("outlet photo sizes (ADR-030)", () => {
     expect(outletSizes("https://telegrafi.com/media-library/image.jpg?id=1&width=300")).toBeUndefined();
   });
 
+  it("ignores hosts named like Object.prototype's members (feed addresses are untrusted)", () => {
+    for (const host of ["__proto__", "constructor", "hasownproperty", "tostring"]) {
+      expect(outletSizes(`https://${host}/photo.jpg`)).toBeUndefined();
+    }
+  });
+
   it("adds KOHA's w parameter and keeps the full photo for wide boxes", () => {
     const src = "https://resources.koha.net/images/2026/November/19/c88d9fe8.webp?q=80";
     expect(outletSizes(src)).toBe(`${src}&w=320 320w, ${src}&w=640 640w, ${src} 1280w`);

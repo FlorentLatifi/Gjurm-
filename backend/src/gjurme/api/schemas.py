@@ -25,6 +25,10 @@ EntityType = Literal["person", "organization", "location"]
 
 
 class ErrorBody(Model):
+    # The one exception to Model's rule: errors leave ``details`` out when there are none
+    # (app._error), so the schema must not promise it.
+    model_config = ConfigDict(json_schema_serialization_defaults_required=False)
+
     code: str
     message: str
     details: Any | None = None

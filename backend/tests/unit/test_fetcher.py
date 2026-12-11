@@ -5,7 +5,12 @@ import socket
 import httpx
 import pytest
 
-from gjurme.ingestion.fetcher import UnsafeHostError, assert_public_host, next_page_url
+from gjurme.ingestion.fetcher import (
+    ROBOTS_MAX_BYTES,
+    UnsafeHostError,
+    assert_public_host,
+    next_page_url,
+)
 from tests.conftest import feed_server, fixture_bytes
 
 FEED = "https://portali.example.com/feed/"
@@ -170,6 +175,29 @@ def test_redirect_allowed_by_target_robots_is_followed(make_fetcher) -> None:
 def test_robots_404_means_allowed(make_fetcher) -> None:
     handler = feed_server({FEED: (200, fixture_bytes("atom.xml"), {})})
     assert make_fetcher(handler, respect_robots=True).fetch(FEED).status == "ok"
+
+
+def test_robots_txt_is_read_only_up_to_its_cap(make_fetcher) -> None:
+    # An endless robots.txt (a hostile host, or one a feed redirects to) must not be read whole:
+    # the fetcher stops after ROBOTS_MAX_BYTES and still honours the rules it read.
+    served: list[int] = []
+
+    def endless():  # type: ignore[no-untyped-def]
+        yield b"User-agent: *\nDisallow: /feed/\n"
+        while True:
+            served.append(1)
+            yield b"#" * 65536 + b"\n"
+            if len(served) > 1000:  # 64 MiB: the test fails instead of hanging
+                return
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, content=endless())
+        return httpx.Response(200, content=fixture_bytes("atom.xml"))
+
+    result = make_fetcher(handler, respect_robots=True).fetch(FEED)
+    assert result.status == "robots_disallowed"
+    assert len(served) * 65536 <= ROBOTS_MAX_BYTES + 65536
 
 
 def test_robots_5xx_means_disallow(make_fetcher) -> None:

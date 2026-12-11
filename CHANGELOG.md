@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (security and reliability audit, 2026-12-11)
+- **A search for superscript digits answered 500.** The response cache normalized every query value that `str.isdigit()` accepted with `int()`, which rejects `²`: `/api/v1/articles?q=²²` (and `/api/v1/stories`) failed on the live site. The cache key now normalizes only parameters declared as integers, and only ASCII digits, without `int()`. This also stops digit-only searches sharing a cache entry: `q=007` returned the cached answer for `q=07`.
+- **A story's photo could break the story feed for every reader.** The outlet-size rules for photos were looked up by the photo's host name on a plain object, so a feed photo at `https://__proto__/…` called `Object.prototype` and threw while rendering. Only the rules' own keys are looked up now. The photo credit link now also goes through `safeHref`, like every other outbound link.
+- **robots.txt is read up to 512 KiB, the rest never downloaded.** It was read whole into memory before being cut to 512 KiB, unlike feeds (5 MB cap): a host a feed redirects to could fill the scheduler's memory.
+- **One source's unexpected fetch error no longer stops the ingest of every source.** Fetches run in a thread pool whose results are collected at once, so an exception from one (the fetcher catches network errors, but not a bug) ended the stage for all; it is now that source's `network_error`.
+- **`/health` on Vercel was an endless redirect.** `/health/:path*` also matched `/health`, with an empty capture, and the trailing slash it left made the app redirect back to `/health`. The exact rule now comes first and the function drops a trailing slash. The uptime monitor checks that `/health` answers `{"status": "ok"}`: `curl -f` passes any 3xx, so the loop went unnoticed.
+- `zod` 4.6.5 → 4.6.7 (dev dependency of `eslint-plugin-react-hooks`; GHSA-mrhx-c7xc-m3w5, high). CI audits production dependencies only, so it was not reported.
+
+### Added (security and reliability audit, 2026-12-11)
+- `/.well-known/security.txt` (RFC 9116) with the private advisory link; its `Expires` date is on the pre-launch checklist ([SECURITY.md](docs/SECURITY.md#reporting-a-vulnerability)). The report of the audit is [docs/AUDIT_2026-12.md](docs/AUDIT_2026-12.md).
+
 ### Changed (stories, 2026-11-17)
 - **More reports of one event share a story — measured, not guessed** ([ADR-020](docs/DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)). On two samples of the live feeds of 17 November, labelled by event (below), the clustering split 17 of 46 events: precision 0.993, recall 0.638 over pairs of articles. An article now joins a story through its closest report from cosine 0.4 (`STORY_MEMBER_SIMILARITY_THRESHOLD`, was 0.5), and IDF weights are square-rooted (`STORY_IDF_POWER` 0.5, new) so an event's own words, which many of the day's reports use, no longer count almost as stopwords: precision 0.994, recall 0.767, 11 of 46 events split. On the pairs of articles the settings were not chosen on, recall went from 0.422 to 0.711 with no wrong pair. Merging two stories keeps 0.5 under its own setting (`STORY_MERGE_SIMILARITY_THRESHOLD`, new): lower, merges chained a whole match into one story. The ambassadors of two countries received by the president the same day still share a story (the known limitation). New values apply to articles clustered from the next run; existing stories stay as they are.
 

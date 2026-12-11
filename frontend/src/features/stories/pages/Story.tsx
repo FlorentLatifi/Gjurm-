@@ -87,11 +87,12 @@ function StoryPhoto({ story }: { story: StoryDetail }) {
   const [broken, setBroken] = useState(false);
   const from = story.articles.find((a) => a.image_url === story.image_url);
   if (!story.image_url || !from || broken) return null;
+  const href = safeHref(from.url);
   return (
     <figure className="story-photo">
       <img src={story.image_url} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       <figcaption>
-        {t("Photo:")} <a href={from.url} target="_blank" rel="noopener noreferrer">{from.source_name}</a>
+        {t("Photo:")} {href ? <a href={href} target="_blank" rel="noopener noreferrer">{from.source_name}</a> : from.source_name}
       </figcaption>
     </figure>
   );

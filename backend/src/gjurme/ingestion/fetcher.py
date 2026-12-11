@@ -29,6 +29,8 @@ from gjurme.ingestion.normalize import InvalidURLError, validate_public_http_url
 log = logging.getLogger(__name__)
 
 MAX_REDIRECTS = 5
+# RFC 9309 2.5: crawlers must parse at least 500 KiB of a robots.txt; the rest may be ignored.
+ROBOTS_MAX_BYTES = 512 * 1024
 ACCEPT = (
     "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
 )
@@ -206,29 +208,46 @@ class FeedFetcher:
     def _load_robots(self, origin: str) -> RobotFileParser | None:
         parser = RobotFileParser()
         current = f"{origin}/robots.txt"
+        status: int | None = None
+        body = b""
         try:
             for _ in range(MAX_REDIRECTS + 1):
-                resp = self.client.get(current, headers={"User-Agent": self.user_agent})
-                if resp.has_redirect_location:
-                    current = urljoin(current, resp.headers["location"])
-                    self._check_url(current)
-                    continue
+                with self.client.stream(
+                    "GET", current, headers={"User-Agent": self.user_agent}
+                ) as resp:
+                    if resp.has_redirect_location:
+                        current = urljoin(current, resp.headers["location"])
+                        self._check_url(current)
+                        continue
+                    status = resp.status_code
+                    if status == 200:
+                        body = self._read_capped(resp, ROBOTS_MAX_BYTES)
                 break
-            else:
-                resp = None
         except (httpx.HTTPError, InvalidURLError) as exc:
             # Unreachable robots.txt: allow (RFC 9309 treats only 5xx responses as disallow).
             log.warning("robots.txt fetch failed", extra={"origin": origin, "error": str(exc)})
             parser.parse([])
             return parser
-        if resp is None or 400 <= resp.status_code < 500:
+        if status is None or 400 <= status < 500:
             parser.parse([])  # 4xx / redirect loop: no usable robots.txt, no restrictions
             return parser
-        if resp.status_code >= 500:
+        if status >= 500:
             return None
-        body = resp.content[: 512 * 1024].decode("utf-8", errors="replace")
-        parser.parse(body.splitlines())
+        parser.parse(body.decode("utf-8", errors="replace").splitlines())
         return parser
+
+    @staticmethod
+    def _read_capped(resp: httpx.Response, limit: int) -> bytes:
+        """The first ``limit`` bytes of the body, without reading (or holding) the rest: a
+        robots.txt is fetched from every host a feed redirects to, and none may fill memory."""
+        chunks: list[bytes] = []
+        size = 0
+        for chunk in resp.iter_bytes():
+            chunks.append(chunk[: limit - size])
+            size += len(chunks[-1])
+            if size >= limit:
+                break
+        return b"".join(chunks)
 
 
 def build_http_client(timeout_seconds: float) -> httpx.Client:

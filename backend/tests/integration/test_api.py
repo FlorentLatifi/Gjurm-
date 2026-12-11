@@ -721,6 +721,25 @@ def test_openapi_documents_every_public_route(client: TestClient) -> None:
     assert client.get("/api/docs").status_code == 200
 
 
+def test_docs_load_only_pinned_assets_with_integrity(client: TestClient) -> None:
+    # The docs pages share the site's origin (and its readers' localStorage): every script and
+    # stylesheet they load from elsewhere is an exact version checked by its hash.
+    import re
+
+    for page in ("/api/docs", "/api/redoc"):
+        resp = client.get(page)
+        assert resp.status_code == 200
+        assert "Content-Security-Policy" in resp.headers
+        tags = re.findall(r"<(?:script|link)\b[^>]*>", resp.text)
+        external = [t for t in tags if re.search(r'(?:src|href)="https://', t)]
+        assert external, page
+        for tag in external:
+            if 'rel="shortcut icon"' in tag:
+                continue  # an image: no code
+            assert 'integrity="sha384-' in tag and 'crossorigin="anonymous"' in tag, tag
+            assert re.search(r"@\d+\.\d+\.\d+/", tag), tag  # an exact version, not a tag like @5
+
+
 def test_unhandled_errors_do_not_leak(
     db,
     api_settings: Settings,  # type: ignore[no-untyped-def]
@@ -761,6 +780,45 @@ def test_unknown_parameters_do_not_bypass_the_cache(
     assert len(calls) == 1
     c.get("/api/v1/topics", params={"days": 8})
     assert len(calls) == 2  # a real parameter still selects a different response
+
+
+def test_only_integer_parameters_are_normalized_in_the_cache_key(
+    db,
+    api_settings: Settings,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import gjurme.analytics.queries as q
+
+    searched: list[str | None] = []
+    real = q.search_articles
+    monkeypatch.setattr(
+        q, "search_articles", lambda *a, **k: searched.append(k.get("q")) or real(*a, **k)
+    )
+    c = TestClient(create_app(api_settings.model_copy(update={"api_cache_ttl_seconds": 600}), db))
+    for term in ("007", "07"):  # a search term made of digits is text, not a number
+        assert c.get("/api/v1/articles", params={"q": term, "page": 1}).status_code == 200
+    assert searched == ["007", "07"]
+    # ...while a padded page number still shares the cached answer
+    assert c.get("/api/v1/articles", params={"q": "007", "page": "01"}).status_code == 200
+    assert len(searched) == 2
+
+
+@pytest.mark.parametrize("value", ["²²", "١٢", "x²"])
+def test_non_ascii_digits_in_a_parameter_are_not_a_server_error(
+    db,
+    api_settings: Settings,  # type: ignore[no-untyped-def]
+    value: str,
+) -> None:
+    # str.isdigit() accepts superscripts that int() rejects: this once answered 500
+    c = TestClient(
+        create_app(api_settings.model_copy(update={"api_cache_ttl_seconds": 600}), db),
+        raise_server_exceptions=False,
+    )
+    assert c.get("/api/v1/articles", params={"q": value}).status_code == 200
+    assert c.get("/api/v1/stories", params={"q": value}).status_code == 200
+    # a duplicate of an integer parameter is in the key too, and must not break it either
+    resp = c.get("/api/v1/topics", params=[("days", "7"), ("days", value)])
+    assert resp.status_code in (200, 422)
 
 
 def test_overload_answers_503_with_retry_after(

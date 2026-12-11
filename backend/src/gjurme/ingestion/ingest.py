@@ -465,7 +465,14 @@ def ingest_all(
 
     def _fetch(snap: _SourceSnapshot) -> tuple[_SourceSnapshot, datetime, FetchResult]:
         started = datetime.now(UTC)
-        return snap, started, fetcher.fetch(snap.feed_url, snap.etag, snap.last_modified)
+        try:
+            result = fetcher.fetch(snap.feed_url, snap.etag, snap.last_modified)
+        except Exception as exc:  # isolate: pool.map would re-raise and stop every source
+            log.exception("fetching a source failed unexpectedly", extra={"source": snap.slug})
+            result = FetchResult(
+                url=snap.feed_url, status="network_error", error=f"{type(exc).__name__}: {exc}"
+            )
+        return snap, started, result
 
     with ThreadPoolExecutor(
         max_workers=settings.fetch_concurrency, thread_name_prefix="fetch"
