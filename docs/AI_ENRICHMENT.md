@@ -297,7 +297,36 @@ What a run keeps is derived data only: each answer's raw JSON, its status and la
 - **Valid JSON:** answers that parsed into the schema, with how many needed a repair; an answer that is missing counts as invalid.
 - **Latency:** median and 90th percentile per article (a request for five articles counts a fifth for each).
 
-Results: see the table below once the gold set is labelled and recorded (docs/LAUNCH_CHECKLIST.md).
+### Results (recorded 2026-12-11; 20 of 150 articles labelled, preliminary)
+
+**Without labels, over all 150 articles** (`backend/tests/fixtures/enrich/recorded-2026-12-11.json`):
+
+| Analysis | Answered | Valid JSON | Invented names / 100 articles | Articles with an invented name | Latency / article (median, p90) |
+|---|---|---|---|---|---|
+| `gemini-flash-lite-latest` (live site, 5 a request) | 130/150 | 100 % | 2.3 | 1.5 % | 2.0 s, 3.4 s |
+| Keyword rules (full text) | 150/150 | 100 % | 0 | 0 % | 1 ms, 1 ms |
+| `gemma3:4b` (Ollama, CPU) | 150/150 | 100 % | 16.7 | 16.0 % | 36.6 s, 54.7 s |
+| `qwen3:4b` (Ollama, CPU, `reasoning_effort=none`) | 150/150 | 100 % | 12.0 | 10.0 % | 55.6 s, 75.0 s |
+
+**Against the labels, 20 articles** (in brackets the 95 % Wilson interval: with 20 articles, one article is 5 points):
+
+| Analysis | Topic accuracy | Topic macro-F1 | Tone accuracy | Entity precision | Entity recall |
+|---|---|---|---|---|---|
+| `gemini-flash-lite-latest` | **60 %** (39–78) | 0.48 | **70 %** (48–85) | **68.6 %** | 58.5 % |
+| `gemma3:4b` | 40 % (22–61) | 0.31 | 70 % (48–85) | 45.3 % | 58.5 % |
+| `qwen3:4b` | 40 % (22–61) | 0.30 | 50 % (30–70) | 60.0 % | 51.2 % |
+| Keyword rules (full text) | 25 % (11–47) | 0.26 | 60 % (39–78) | 53.3 % | 78.0 %\* |
+
+What it shows so far:
+- **JSON is not the problem.** With structured output (`json_schema`) every answer of every model parsed, none needed a repair.
+- **The small local models invent names**: `gemma3:4b` gave a name the text does not contain in 16 % of the articles, `qwen3:4b` in 10 %, Gemini in 1.5 %. The grounding check dropped every one of them, so none reached the site; it is what the check is for.
+- **Gemini is the best of the free options on topic, tone and name precision**, the keyword rules the weakest on topic (they put a quarter of the labelled articles in the right one). The intervals overlap widely at 20 articles: the ranking is a direction, not a result, until more are labelled.
+- **Availability:** 20 of Gemini's 150 articles got no answer, 4 requests of 5 that its free tier answered with HTTP 5xx. On the site such articles wait for a later run; here they are left out of its scores and shown in *Answered*.
+- **Speed:** Gemini 1.4–2 s an article (five a request); the local models 35–56 s on GitHub's 4-core CPU runner, too slow for the live pipeline's 1,900 articles a day.
+
+\* **A known bias, being corrected.** The first 20 articles were labelled with the live analysis' names offered as suggestions, and that analysis was the keyword rules' for most of them: 15 of the 20 gold name lists are those suggestions unchanged, a few title fragments ("What Pompeii Reveals About") included. That favours the rules in entity recall. The labelling page now offers every analysis' names, none pre-selected, with a way to correct a name's form. The 20 are to be reviewed with it, and the other 130 labelled the same way. Topic and tone were never suggested.
+
+The baseline (`tests/fixtures/enrich/baseline.json`) holds these scores; it is rewritten as labels are added.
 
 **In CI** the `backend` job runs `gjurme enrich-eval --baseline tests/fixtures/enrich/baseline.json`: the keyword rules anew and every recorded answer through the current parsing and grounding code. No model is called, nothing costs anything, and the result is the same on every run. It fails when a score falls more than 2 points below the committed baseline, or the invented names rise by more than 2 per 100 articles: a change to the rules, the repairs, the grounding or the entity matching that lowers the quality stops the merge. A prompt or model change needs a new recorded run (the workflow, by hand), then a new baseline: `gjurme enrich-eval --write-baseline tests/fixtures/enrich/baseline.json`.
 
