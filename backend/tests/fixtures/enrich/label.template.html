@@ -104,12 +104,11 @@ details summary{cursor:pointer;font-weight:600}
   <p class="note" id="where">Etiketat ruhen këtu, në faqe. "Kopjo JSON" jep kopjen e plotë.</p>
  </aside>
 </main></div>
-<script id="data" type="application/json">__ITEMS__</script>
-<script id="tdata" type="application/json">__TOPICS__</script>
 <script>
 {
-const items = JSON.parse(document.getElementById('data').textContent);
-const topics = JSON.parse(document.getElementById('tdata').textContent);
+// The gold set and the topics, written in by the build as JSON (each < as \u003c).
+const items = __ITEMS__;
+const topics = __TOPICS__;
 const keys = ['1','2','3','4','5','6','7','8','9','0','q','w','e','r','t','y','u','i','o'];
 const tones = [['negative','Negativ','a','neg'],['neutral','Neutral','s',''],['positive','Pozitiv','d','pos']];
 const typeName = {person:'person', organization:'organizatë', location:'vend'};
@@ -147,13 +146,13 @@ function render() {
   $('outlet').textContent = it.source_name;
   $('date').textContent = new Date(it.published_at).toLocaleString('sq-AL', {dateStyle: 'medium', timeStyle: 'short'});
   $('title').textContent = it.title;
-  $('link').href = /^https:\/\//.test(it.url) ? it.url : '#';
+  $('link').href = String(it.url).startsWith('https://') ? it.url : '#';
   $('topics').innerHTML = topics.map(([s, n], i) =>
     `<button type="button" class="opt${draft.topic === s ? ' on' : ''}" data-t="${esc(s)}"><kbd>${keys[i]}</kbd>${esc(n)}</button>`).join('');
   $('tone').innerHTML = tones.map(([v, n, k, c]) =>
     `<button type="button" class="opt ${c}${draft.sentiment === v ? ' on' : ''}" data-s="${esc(v)}"><kbd>${esc(k)}</kbd>${esc(n)}</button>`).join('');
   $('chips').innerHTML = draft.entities.map((e, i) =>
-    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${esc(typeName[e.type] || e.type)}</button></span>`).join('')
+    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on ? 'true' : 'false'}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${esc(typeName[e.type] || e.type)}</button></span>`).join('')
     || '<span class="note">Asnjë emër i propozuar.</span>';
   $('prev').disabled = cur === 0;
   renderStrip();
