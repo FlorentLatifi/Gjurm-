@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiketimi i analizës · GJURMË</title>
+<meta name="claude:search" content="A labelling tool for a gold set of Albanian news headlines: one headline at a time, the labeller picks its main topic from nineteen, its tone, and the named people, organisations and places, with keyboard shortcuts. Labels are saved as they go and can be copied out as JSON. Looks like a newspaper desk: serif headline, red accent, numbered progress strip.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mute:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--slate:light-dark(#2e6f8e,#7fc0dd);--panel:light-dark(#e3ecf0,#18262e);--line:light-dark(#cfd9de,#2a3a44);--ok:light-dark(#1f7a4d,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+header{border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0}
+.tab{background:var(--red);color:#fff;font-weight:600;padding:4px 10px;font-size:14px}
+.top h1{font:600 18px/1.2 "Source Serif 4",Georgia,serif;margin:0;flex:1 1 220px}
+.count{font-weight:600;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:var(--panel)}.bar i{display:block;height:100%;background:var(--red);transition:width .3s}
+.strip{position:relative;display:flex;gap:3px;overflow-x:auto;padding:8px 0 10px}
+.strip button{flex:none;width:28px;height:28px;border:1px solid var(--line);background:var(--bg);font-size:11px;cursor:pointer;padding:0}
+.strip button.done{background:var(--slate);color:var(--bg);border-color:var(--slate)}
+.strip button.skip{background:var(--line)}
+.strip button.cur{outline:3px solid var(--red);outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;padding:22px 0 40px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.meta{color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 14px}
+.meta b{color:var(--ink);font-weight:600}
+h2.head{font:600 clamp(30px,4.2vw,48px)/1.08 "Source Serif 4",Georgia,serif;margin:10px 0 14px}
+a.open{color:var(--slate);font-weight:600}
+section{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
+h3{font-size:14px;font-weight:600;margin:0 0 10px;color:var(--mute)}
+.topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.opt{display:flex;gap:8px;align-items:center;text-align:start;min-height:44px;padding:6px 10px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.opt kbd{flex:none;width:22px;height:22px;display:grid;place-items:center;font:600 12px Inter,sans-serif;background:var(--panel);border-radius:3px}
+.opt.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.opt.on kbd{background:var(--red);color:#fff}
+.tone{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tone .opt{justify-content:center;font-weight:600}
+.tone .neg.on{background:var(--red);border-color:var(--red);color:#fff}
+.tone .pos.on{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;border:1px dashed var(--line);min-height:40px}
+.chip.on{border:1px solid var(--slate);background:var(--panel)}
+.chip button{background:none;border:0;cursor:pointer;padding:6px 10px;min-height:40px}
+.chip .t{font-size:12px;color:var(--mute);border-left:1px solid var(--line)}
+.chip.off .n{color:var(--mute)}.chip.off .n::before{content:'+ '}.chip.on .n::before{content:'✓ ';color:var(--slate)}
+.add{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.add input{flex:1 1 200px;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);background:var(--bg)}
+.add select{min-height:44px;border:1px solid var(--line);background:var(--bg);padding:0 8px}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.btn{min-height:44px;padding:8px 16px;border:1px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:600}
+.btn.go{background:var(--red);border-color:var(--red);color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+aside{background:var(--panel);padding:16px 18px;align-self:start}
+aside p,aside li{font-size:14px}aside ul{padding-left:18px;margin:6px 0}
+.note{font-size:13px;color:var(--mute)}
+.status{font-size:13px;color:var(--mute);min-height:20px}
+details summary{cursor:pointer;font-weight:600}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="top"><span class="tab">GJURMË</span><h1>Etiketimi i analizës: tema, toni, emrat</h1>
+  <span class="count" id="count">0 / 0</span>
+  <button class="btn" id="todo" type="button">Shko te i pari pa etiketë</button>
+  <button class="btn" id="copy" type="button">Kopjo JSON</button></div>
+ <div class="bar"><i id="bar" style="width:0"></i></div>
+ <div class="strip" id="strip" aria-label="Artikujt"></div>
+</div></header>
+<div class="wrap"><main>
+ <div>
+  <div class="meta"><b id="num"></b><span id="outlet"></span><span id="date"></span></div>
+  <h2 class="head" id="title"></h2>
+  <a class="open" id="link" href="#" target="_blank" rel="noopener noreferrer">Hap artikullin te media ↗</a>
+  <section><h3>Tema kryesore (1–9, 0, q–o)</h3><div class="topics" id="topics"></div></section>
+  <section><h3>Toni (a · s · d)</h3><div class="tone" id="tone"></div></section>
+  <section><h3>Emrat në titull dhe në paragrafin e parë</h3>
+   <div class="chips" id="chips"></div>
+   <form class="add" id="addf"><input id="addn" placeholder="Shto një emër, në trajtën bazë (p.sh. Kosova)" autocomplete="off" aria-label="Emri">
+    <select id="addt" aria-label="Lloji"><option value="person">person</option><option value="organization">organizatë</option><option value="location">vend</option></select>
+    <button class="btn" type="submit">Shto</button></form>
+   <p class="note">Propozimet vijnë nga të gjitha analizat (Gemini, dy modele lokale, rregullat), asnjë i zgjedhur: kliko një emër për ta pranuar ose hequr, llojin për ta ndërruar, ✎ për ta korrigjuar (p.sh. "What Pompeii Reveals About" → Pompeii). Mos prano copa titujsh dhe emra të përgjithshëm.</p>
+  </section>
+  <div class="act">
+   <button class="btn" id="prev" type="button">← Prapa</button>
+   <button class="btn go" id="next" type="button">Ruaj dhe vazhdo → (Enter)</button>
+   <button class="btn" id="skip" type="button">Kaloje: s'është lajm / s'kuptohet</button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+ </div>
+ <aside>
+  <details open><summary>Si etiketohet</summary>
+  <ul>
+   <li><b>Tema:</b> për çfarë është kryesisht lajmi. Një gjyq ndaj një politikani është Krim, Drejtësi; dialogu, veriu dhe strukturat serbe janë Kosovë–Serbi vetëm kur përfshihen Serbia ose serbët; protestat te Kuvendi janë Politikë; vizat dhe hapat drejt BE-së janë Integrim; filmat dhe librat janë Kulturë edhe kur flasin për luftë. "Tjetër" vetëm kur s'ka vend tjetër.</li>
+   <li><b>Toni:</b> si është situata për publikun, jo stili i autorit. Negativ: konflikt, krim, aksident, akuza, dështime, paralajmërime, sulme politike. Pozitiv: arritje, marrëveshje, investime, fitore. Neutral: njoftime rutinë, fakte, lajme të përziera.</li>
+   <li><b>Emrat:</b> vetëm emra të përveçëm të përmendur në titull ose në paragrafin e parë: persona, organizata (institucione, parti, gjykata, klube, media), vende (shtete, qytete, fshatra). Në trajtën bazë: "Kosovës" → Kosova, "Kurtit" → Kurti. Pa emra të përgjithshëm ("qeveria", "policia"), pa tituj filmash, pa vetë median që e boton lajmin.</li>
+  </ul></details>
+  <details><summary>Temat</summary><ul id="tlist"></ul></details>
+  <p class="note" id="where">Etiketat ruhen këtu, në faqe. "Kopjo JSON" jep kopjen e plotë.</p>
+ </aside>
+</main></div>
+<script>
+{
+// The gold set and the topics, written in by the build as JSON (each < as \u003c).
+const items = __ITEMS__;
+const topics = __TOPICS__;
+const keys = ['1','2','3','4','5','6','7','8','9','0','q','w','e','r','t','y','u','i','o'];
+const tones = [['negative','Negativ','a','neg'],['neutral','Neutral','s',''],['positive','Pozitiv','d','pos']];
+const typeName = {person:'person', organization:'organizatë', location:'vend'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const labels = {};      // id -> {topic, sentiment, entities, skip}
+let cur = 0, draft = null, db = null, saving = Promise.resolve(), uploaded = false;
+const LS = 'gjurme-enrich-labels-v1';
+try { Object.assign(labels, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) {}
+
+$('tlist').innerHTML = topics.map(([s, n, d]) => `<li><b>${esc(n)}</b>: ${esc(d)}</li>`).join('');
+
+function fresh(it) {
+  const l = labels[it.id];
+  if (l) return {topic: l.topic ?? null, sentiment: l.sentiment ?? null, skip: !!l.skip,
+    entities: (l.entities || []).map(e => ({...e, on: true}))
+      .concat(it.candidates.filter(c => !(l.entities || []).some(e => e.name === c.name)).map(c => ({...c, on: false})))};
+  return {topic: null, sentiment: null, skip: false, entities: it.candidates.map(c => ({...c, on: false}))};
+}
+function isDone(id) { const l = labels[id]; return !!(l && (l.skip || (l.topic && l.sentiment))); }
+
+function renderStrip() {
+  $('strip').innerHTML = items.map((it, i) => {
+    const l = labels[it.id];
+    const cls = (l && l.skip) ? 'skip' : isDone(it.id) ? 'done' : '';
+    return `<button type="button" data-i="${i}" class="${cls}${i === cur ? ' cur' : ''}" aria-label="Artikulli ${esc(it.id)}">${esc(it.id)}</button>`;
+  }).join('');
+  const n = items.filter(it => isDone(it.id)).length;
+  $('count').textContent = `${n} / ${items.length}`;
+  $('bar').style.width = (100 * n / items.length) + '%';
+}
+function render() {
+  const it = items[cur];
+  $('num').textContent = `#${it.id}`;
+  $('outlet').textContent = it.source_name;
+  $('date').textContent = new Date(it.published_at).toLocaleString('sq-AL', {dateStyle: 'medium', timeStyle: 'short'});
+  $('title').textContent = it.title;
+  $('link').href = String(it.url).startsWith('https://') ? it.url : '#';
+  $('topics').innerHTML = topics.map(([s, n], i) =>
+    `<button type="button" class="opt${draft.topic === s ? ' on' : ''}" data-t="${esc(s)}"><kbd>${keys[i]}</kbd>${esc(n)}</button>`).join('');
+  $('tone').innerHTML = tones.map(([v, n, k, c]) =>
+    `<button type="button" class="opt ${c}${draft.sentiment === v ? ' on' : ''}" data-s="${esc(v)}"><kbd>${esc(k)}</kbd>${esc(n)}</button>`).join('');
+  $('chips').innerHTML = draft.entities.map((e, i) =>
+    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on ? 'true' : 'false'}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${esc(typeName[e.type] || e.type)}</button><button type="button" class="t" data-ed="${i}" aria-label="Ndrysho emrin">✎</button></span>`).join('')
+    || '<span class="note">Asnjë emër i propozuar.</span>';
+  $('prev').disabled = cur === 0;
+  renderStrip();
+  const st = $('strip'), cb = st.querySelector('.cur');
+  if (cb) st.scrollLeft = cb.offsetLeft - st.clientWidth / 2;
+}
+function go(i) { if (i < 0 || i >= items.length) return; cur = i; draft = fresh(items[cur]); $('status').textContent = ''; render(); window.scrollTo(0, 0); }
+
+async function save(id, value) {
+  labels[id] = value;
+  try { localStorage.setItem(LS, JSON.stringify(labels)); } catch (e) {}
+  if (!db) return;
+  saving = saving.then(() => db.doc('labels/' + id).set(value)).catch(err => {
+    $('status').textContent = 'Nuk u ruajt në faqe (ruhet vetëm në këtë shfletues): ' + (err && err.message || err);
+  });
+  await saving;
+}
+async function commit(skip) {
+  const it = items[cur];
+  if (!skip && (!draft.topic || !draft.sentiment)) { $('status').textContent = 'Zgjidh temën dhe tonin.'; return; }
+  const value = {topic: skip ? null : draft.topic, sentiment: skip ? null : draft.sentiment, skip: !!skip,
+    entities: skip ? [] : draft.entities.filter(e => e.on).map(({name, type}) => ({name, type})),
+    at: new Date().toISOString()};
+  await save(it.id, value);
+  $('status').textContent = `#${it.id} u ruajt.`;
+  const nxt = items.findIndex((x, i) => i > cur && !isDone(x.id));
+  go(nxt >= 0 ? nxt : Math.min(cur + 1, items.length - 1));
+}
+
+$('topics').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { draft.topic = b.dataset.t; render(); } });
+$('tone').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { draft.sentiment = b.dataset.s; render(); } });
+$('chips').addEventListener('click', e => {
+  const n = e.target.closest('[data-e]'), t = e.target.closest('[data-ty]');
+  if (n) { const x = draft.entities[+n.dataset.e]; x.on = !x.on; render(); }
+  if (t) { const x = draft.entities[+t.dataset.ty]; const o = Object.keys(typeName); x.type = o[(o.indexOf(x.type) + 1) % 3]; x.on = true; render(); }
+  const ed = e.target.closest('[data-ed]');
+  if (ed) {  // the name goes to the field below, to be corrected and added again
+    const [x] = draft.entities.splice(+ed.dataset.ed, 1);
+    $('addn').value = x.name; $('addt').value = x.type; render(); $('addn').focus();
+  }
+});
+$('addf').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('addn').value.trim();
+  if (name.length < 2) return;
+  const ex = draft.entities.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (ex) { ex.on = true; ex.type = $('addt').value; } else draft.entities.push({name, type: $('addt').value, on: true});
+  $('addn').value = ''; render(); $('addn').focus();
+});
+$('strip').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) go(+b.dataset.i); });
+$('prev').addEventListener('click', () => go(cur - 1));
+$('next').addEventListener('click', () => commit(false));
+$('skip').addEventListener('click', () => commit(true));
+$('todo').addEventListener('click', () => { const i = items.findIndex(x => !isDone(x.id)); if (i >= 0) go(i); });
+$('copy').addEventListener('click', async () => {
+  const out = items.map(it => ({id: it.id, ...(labels[it.id] ? {topic: labels[it.id].topic, sentiment: labels[it.id].sentiment, entities: labels[it.id].entities, skip: labels[it.id].skip} : {})}));
+  try { await navigator.clipboard.writeText(JSON.stringify(out, null, 1)); $('status').textContent = 'JSON u kopjua.'; }
+  catch (err) { $('status').textContent = 'Shfletuesi nuk e lejoi kopjimin.'; }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  const ti = keys.indexOf(k);
+  if (ti >= 0 && ti < topics.length) { draft.topic = topics[ti][0]; render(); e.preventDefault(); return; }
+  const to = tones.find(t => t[2] === k);
+  if (to) { draft.sentiment = to[0]; render(); e.preventDefault(); return; }
+  if (e.key === 'Enter' && !e.target.closest('button')) { commit(false); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') go(cur - 1);
+  if (e.key === 'ArrowRight') go(cur + 1);
+  if (k === 'n') { $('addn').focus(); e.preventDefault(); }
+});
+
+draft = fresh(items[0]);
+const first = items.findIndex(x => !isDone(x.id));
+go(first >= 0 ? first : 0);
+
+(async () => {
+  try {
+    db = window.claude ? await window.claude.use('db') : null;
+  } catch (e) { db = null; }
+  if (!db) { $('where').textContent = 'Etiketat ruhen vetëm në këtë shfletues. "Kopjo JSON" jep kopjen e plotë.'; return; }
+  $('where').textContent = 'Etiketat ruhen në faqe dhe i lexon Claude. "Kopjo JSON" jep një kopje rezervë.';
+  const timer = setTimeout(() => { $('status').textContent = 'Etiketat e ruajtura po vonohen…'; }, 10000);
+  db.collection('labels').onSnapshot(snap => {
+    clearTimeout(timer);
+    let changed = false;
+    for (const d of snap.docs) {
+      const v = d.data();
+      const prev = labels[d.id];
+      if (!prev || (v.at || '') > (prev.at || '')) { labels[d.id] = v; changed = true; }
+    }
+    // labels kept only in this browser go up once, when the page's own copy is known
+    if (!uploaded && snap.metadata && !snap.metadata.fromCache) {
+      uploaded = true;
+      for (const [id, v] of Object.entries(labels)) {
+        if (!snap.docs.some(d => d.id === id)) db.doc('labels/' + id).set(v).catch(() => {});
+      }
+    }
+    try { localStorage.setItem(LS, JSON.stringify(labels)); } catch (e) {}
+    if (changed) {
+      const editing = draft && (draft.topic || draft.sentiment);
+      if (!editing) draft = fresh(items[cur]);
+      renderStrip();
+      if (!editing) render();
+    }
+  }, err => { clearTimeout(timer); $('status').textContent = 'Lidhja me ruajtjen dështoi: ' + (err && err.message || err); });
+})();
+}
+</script>
+</body>
+</html>

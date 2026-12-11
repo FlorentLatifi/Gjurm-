@@ -143,11 +143,13 @@ Shifrat e GJURMË-s janë vlerësime për fillimin. Kontrolloji herë pas here t
 
 | Shërbimi | Kufiri falas | GJURMË (vlerësim) | Çfarë ndodh në kufi |
 |---|---|---|---|
-| Neon: hapësira | 1 GB | rreth 250–400 MB në muaj në fillim, me 18 media; më ngadalë kur fillon fshirja e të dhënave të vjetra (të dhënat e papërpunuara të feed-eve pas 7 ditësh, përmbledhjet e feed-eve pas 30) | shkrimet ndalen |
-| Neon: koha e punës | 100 orë-CU në muaj | rreth 45 nga run-et, plus vizitorët | databaza ndalet deri në muajin tjetër |
+| Neon: hapësira | 1 GB | lajmet, historitë dhe analiza aktuale rriten rreth 150–250 MB në muaj dhe mbahen; fshihet vetëm ajo që nuk shfaqet askund: të dhënat e papërpunuara të feed-eve pas 7 ditësh (rreshtat pas 14), përmbledhjet e feed-eve pas 30, analizat e zëvendësuara pas 14, historia e run-eve pas 30 | shkrimet ndalen |
+| Neon: koha e punës | 100 orë-CU në muaj | rreth 50–65 nga run-et (secili run + 5 minuta), plus vizitorët që nuk i shërben CDN-ja | databaza ndalet deri në muajin tjetër |
 | Neon: transferimi | 5 GB në muaj | rreth 2–3 GB | njësoj |
-| Vercel | 4 orë CPU, 1 milion thirrje, 100 GB trafik në muaj | përgjigjet ruhen 5 minuta në CDN, prandaj shumica e vizitave nuk e zgjojnë API-në | projekti pezullohet deri në muajin tjetër |
+| Vercel | 4 orë CPU, 1 milion thirrje, 100 GB trafik në muaj | përgjigjet ruhen në CDN deri pak pas run-it të ardhshëm (deri 30 minuta), prandaj shumica e vizitave nuk e zgjojnë as API-në, as databazën | projekti pezullohet deri në muajin tjetër |
 | GitHub Actions | pa kufi për repo publike | 48 run-e në ditë | — |
+
+**Sa po harxhon?** **Actions → Free hosting → Run workflow → task: `db-usage`** tregon madhësinë e databazës dhe të çdo tabele, sa zgjat çdo hap i run-it, sa orë-CU harxhon vetë pipeline-i në 30 ditë, dhe sa rreshta do të fshinte retention-i. Krahasoje me **Neon → Usage**: diferenca janë vizitorët. Detajet te [DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch).
 
 Kontrolli `database_size` të paralajmëron kur databaza arrin 80 % të 1 GB-it: si shënim i verdhë te faqja e run-it në GitHub, dhe në telefon nëse ke vendosur njoftimet (B6).
 
@@ -401,7 +403,11 @@ Grupimi bëhet automatikisht me çdo run: çdo 30 minuta pa server (Pjesa B), ç
 gj stories-review --hours 48        # historitë me disa media, anëtarët më të dobët, "gati-bashkimet"
 ```
 
-Workflow-i *Source validation* në GitHub e publikon të njëjtin raport për feed-et reale, pa server. Nëse historitë bashkojnë ngjarje të ndryshme, rrite `STORY_SIMILARITY_THRESHOLD` te `.env` (p.sh. 0.5) dhe `STORY_MEMBER_SIMILARITY_THRESHOLD` (p.sh. 0.6); nëse i ndajnë shumë, uli (p.sh. 0.4 dhe 0.45). Pastaj `gj cluster --rebuild-days 3`.
+Workflow-i *Source validation* në GitHub e publikon të njëjtin raport për feed-et reale, pa server.
+
+Para se të ndryshosh ndonjë prag, **mate**: `gjurme stories-eval` (te `backend/`, pa databazë) e krahason grupimin me lajme reale të shënuara me dorë (`tests/fixtures/stories/`) dhe jep *precision* (sa nga çiftet që u bashkuan janë vërtet e njëjta ngjarje) dhe *recall* (sa nga çiftet e së njëjtës ngjarje u bashkuan), me çiftet më të gabuara. Provo një vlerë pa e vendosur: `uv run gjurme stories-eval --member-threshold 0.45`.
+
+Pragjet: `STORY_SIMILARITY_THRESHOLD` (0.45, me historinë si tërësi), `STORY_MEMBER_SIMILARITY_THRESHOLD` (0.4, me lajmin më të afërt të historisë), `STORY_MERGE_SIMILARITY_THRESHOLD` (0.5, kur një lajm bashkon dy histori) dhe `STORY_IDF_POWER` (0.5, rrënja katrore e peshave IDF). Në server vendosen te `.env`; pa server (Pjesa B) si *variables* të repository-t me të njëjtin emër (Settings → Secrets and variables → Actions → Variables). Nëse historitë bashkojnë ngjarje të ndryshme, rriti; nëse i ndajnë shumë, uli. Vlerat e reja vlejnë për lajmet që grupohen nga run-i i ardhshëm; për të rigrupuar ditët e fundit: `gj cluster --rebuild-days 3` (linket e historive të atyre ditëve ndryshojnë).
 
 ---
 
@@ -432,7 +438,8 @@ GitHub → **Actions → Free model quality → Run workflow**:
 
 | Fusha | Vlera |
 |---|---|
-| `model` | `gemma3:4b`, ose `gemma3:12b`: shqipja e përmbledhjeve të tij është shumë më e mirë, por është rreth 3 herë më i ngadaltë. `qwen3:4b` nuk funksionon: e harxhon gjithë hapësirën e përgjigjes duke “menduar” |
+| `model` | `gemma3:4b`, ose `gemma3:12b`: shqipja e përmbledhjeve të tij është shumë më e mirë, por është rreth 3 herë më i ngadaltë. `qwen3:4b` funksionon vetëm me `reasoning_effort` = `none`; pa të, e harxhon gjithë hapësirën e përgjigjes duke “menduar” |
+| `reasoning_effort` | bosh (jo për `qwen3:4b`: shkruaj `none`) |
 | `enrich_limit` | `15` |
 
 Pas 10–20 minutash, te **Summary** e sheh për çdo lajm temën, tonin, emrat dhe përmbledhjen, si dhe sa sekonda iu desh modelit për një lajm. Krahasoje me raportin e Claude-it (Pjesa A) dhe me rregullat.

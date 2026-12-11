@@ -368,6 +368,224 @@ def stories_review(
         markdown.write_text(report, "utf-8")
 
 
+@app.command("stories-sample")
+def stories_sample(
+    out: Annotated[Path, typer.Option(help="Write the sample (JSON) here")],
+    hours: Annotated[int, typer.Option(help="Look-back window")] = 72,
+) -> None:
+    """Export the latest articles as a story-evaluation sample to label (derived data only:
+    headlines, entities and the excerpt's content words, never its text; ADR-003)."""
+    _settings(validate=False)
+    from gjurme.stories.evaluation import dumps, export_sample
+
+    with _session_factory()() as s:
+        sample = export_sample(s, hours=hours)
+    out.write_text(dumps(sample), "utf-8")
+    typer.echo(f"{len(sample['articles'])} articles → {out}")
+
+
+@app.command("enrich-sample")
+def enrich_sample(
+    out: Annotated[Path, typer.Option(help="Write the gold set to label (JSON) here")],
+    api: Annotated[str, typer.Option(help="The site whose public API to read")] = (
+        "https://gjurm.vercel.app"
+    ),
+    size: Annotated[int, typer.Option(help="Articles to draw")] = 150,
+    days: Annotated[int, typer.Option(help="Window, in days, ending yesterday")] = 7,
+    seed: Annotated[int, typer.Option(help="Random seed (the same seed, the same sample)")] = 2026,
+) -> None:
+    """Draw a gold set for ``enrich-eval`` from the public API, spread over outlets and topics,
+    one article per story (no database; derived data only, ADR-003)."""
+    from datetime import UTC, datetime, timedelta
+
+    from gjurme.enrichment.evaluation import dumps, sample_from_api
+
+    until = datetime.now(UTC).date() - timedelta(days=1)
+    data = sample_from_api(api.rstrip("/"), size=size, days=days, until=until, seed=seed)
+    out.write_text(dumps(data), "utf-8")
+    outlets = len({a["outlet"] for a in data["articles"]})
+    typer.echo(f"{len(data['articles'])} articles from {outlets} outlets → {out}")
+
+
+@app.command("enrich-record")
+def enrich_record(
+    gold: Annotated[Path, typer.Option(help="Gold set (JSON)")],
+    out: Annotated[Path, typer.Option(help="Write the recorded run (JSON) here")],
+    name: Annotated[str, typer.Option(help="The provider's name in the results table")],
+    rules: Annotated[
+        bool, typer.Option(help="Record the keyword rules too (as 'keyword rules, full text')")
+    ] = False,
+    shard: Annotated[str, typer.Option(help="k/n: only every n-th article from the k-th")] = "0/1",
+    pause: Annotated[float, typer.Option(help="Seconds between requests")] = 0.0,
+    print_tag: Annotated[
+        str | None, typer.Option(help="Also print the recorded run to stdout, in tagged chunks")
+    ] = None,
+) -> None:
+    """Analyse every article of a gold set with the configured model (``LLM_*``), as the ENRICH
+    stage would, reading the excerpts from the database; store the answers and the inputs'
+    tokens, never the excerpts. Changes nothing in the database."""
+    settings = _settings(validate=False)
+    from gjurme.enrichment.evaluation import (
+        excerpts_from_db,
+        load_gold,
+        record_run,
+        recorded_file,
+    )
+    from gjurme.enrichment.providers import FakeProvider
+    from gjurme.enrichment.service import build_provider
+
+    k, n = (int(x) for x in shard.split("/"))
+    articles = [a for i, a in enumerate(load_gold(gold, labelled_only=False)) if i % n == k]
+    with _session_factory()() as s:
+        excerpts = excerpts_from_db(s, [a.article_id for a in articles])
+    missing = sum(1 for a in articles if not excerpts.get(a.article_id))
+    typer.echo(f"{len(articles)} articles, {missing} without an excerpt in the database", err=True)
+    provider = build_provider(settings)
+    batch = settings.llm_batch_size if settings.llm_provider == "openai_compatible" else 1
+
+    def progress(done: int, total: int) -> None:
+        typer.echo(f"{name}: {done}/{total}", err=True)
+
+    providers = {
+        name: {
+            "model": provider.model,
+            "batch_size": batch,
+            "records": [
+                r.as_dict()
+                for r in record_run(
+                    articles,
+                    excerpts,
+                    provider,
+                    batch_size=batch,
+                    max_output_tokens=settings.llm_max_output_tokens,
+                    pause_seconds=pause,
+                    progress=progress,
+                )
+            ],
+        }
+    }
+    if rules:
+        providers["keyword rules, full text"] = {
+            "model": "fake",
+            "batch_size": 1,
+            "records": [r.as_dict() for r in record_run(articles, excerpts, FakeProvider())],
+        }
+    data = recorded_file(articles, excerpts, providers)
+    out.write_text(json.dumps(data, ensure_ascii=False))
+    typer.echo(f"recorded → {out}", err=True)
+    if print_tag:
+        from gjurme.enrichment.evaluation import log_chunks
+
+        for line in log_chunks(data, print_tag):
+            typer.echo(line)
+
+
+@app.command("enrich-eval")
+def enrich_eval(
+    gold: Annotated[Path, typer.Option(help="Labelled gold set")] = Path(
+        "tests/fixtures/enrich/gold.json"
+    ),
+    recorded: Annotated[
+        list[Path] | None,
+        typer.Option(help="Recorded runs [tests/fixtures/enrich/recorded-*.json]"),
+    ] = None,
+    baseline: Annotated[
+        Path | None, typer.Option(help="Fail when a score falls below this baseline")
+    ] = None,
+    tolerance: Annotated[float, typer.Option(help="Allowed fall below the baseline")] = 0.02,
+    write_baseline: Annotated[
+        Path | None, typer.Option(help="Write the current scores as the baseline")
+    ] = None,
+    merge: Annotated[
+        Path | None, typer.Option(help="Merge the recorded runs (shards) into this file, then stop")
+    ] = None,
+    from_log: Annotated[
+        list[Path] | None,
+        typer.Option(help="With --merge: read the runs from Enrichment evaluation job logs"),
+    ] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the scores as JSON")
+    ] = None,
+) -> None:
+    """Score the analysis on the hand-labelled gold set: the keyword rules anew, every model from
+    its recorded answers through the pipeline's own parsing and grounding (no model is called,
+    no database; docs/AI_ENRICHMENT.md#measured-quality)."""
+    from gjurme.enrichment.evaluation import (
+        baseline_of,
+        evaluate,
+        load_recorded,
+        merge_recorded,
+        regressions,
+        report,
+    )
+
+    paths = recorded or sorted(gold.parent.glob("recorded-*.json"))
+    if merge is not None:
+        from gjurme.enrichment.evaluation import from_logs
+
+        parts = (
+            from_logs([p.read_text("utf-8", errors="replace") for p in from_log])
+            if from_log
+            else [load_recorded(p) for p in paths]
+        )
+        merge.write_text(json.dumps(merge_recorded(parts), ensure_ascii=False, indent=1) + "\n")
+        typer.echo(f"{len(parts)} recorded parts → {merge}")
+        return
+    from gjurme.enrichment.evaluation import label_free, report_label_free
+
+    if paths:
+        typer.echo(report_label_free(label_free(gold, paths)))
+    results = evaluate(gold, paths)
+    typer.echo(report(results))
+    if json_out is not None:
+        json_out.write_text(json.dumps([r.as_dict() for r in results], indent=2) + "\n")
+    if write_baseline is not None:
+        write_baseline.write_text(json.dumps(baseline_of(results), indent=2) + "\n")
+        typer.echo(f"baseline → {write_baseline}")
+    if baseline is not None:
+        problems = regressions(results, json.loads(baseline.read_text("utf-8")), tolerance)
+        for p in problems:
+            typer.echo(f"REGRESSION {p}", err=True)
+        if problems:
+            raise typer.Exit(1)
+        typer.echo(f"no score below the baseline (tolerance {tolerance})")
+
+
+@app.command("stories-eval")
+def stories_eval(
+    paths: Annotated[
+        list[Path] | None,
+        typer.Argument(help="Labelled samples, files or directories [tests/fixtures/stories]"),
+    ] = None,
+    threshold: Annotated[float | None, typer.Option(help="Centroid threshold to try")] = None,
+    member_threshold: Annotated[float | None, typer.Option(help="Member threshold")] = None,
+    merge_threshold: Annotated[float | None, typer.Option(help="Merge threshold")] = None,
+    idf_power: Annotated[float | None, typer.Option(help="IDF power")] = None,
+    errors: Annotated[int, typer.Option(help="Wrong and missed pairs to list")] = 20,
+) -> None:
+    """Score story clustering on hand-labelled real news: precision and recall over article
+    pairs (no database; docs/TESTING.md). Parameters default to the current settings."""
+    settings = _settings(validate=False)
+    from dataclasses import replace
+
+    from gjurme.stories.clustering import ClusterParams
+    from gjurme.stories.evaluation import load_samples, report
+
+    params = ClusterParams.from_settings(settings)
+    overrides = {
+        "threshold": threshold,
+        "member_threshold": member_threshold,
+        "merge_threshold": merge_threshold,
+        "idf_power": idf_power,
+    }
+    params = replace(params, **{k: v for k, v in overrides.items() if v is not None})
+    samples = load_samples(paths or [Path("tests/fixtures/stories")])
+    if not samples:
+        typer.echo("no samples found", err=True)
+        raise typer.Exit(2)
+    typer.echo(report(samples, params, errors=errors)[1])
+
+
 @app.command("enrich-requeue")
 def enrich_requeue(
     older_than_version: Annotated[str | None, typer.Option(help="Prompt version cut-off")] = None,
@@ -436,6 +654,25 @@ def retention(dry_run: Annotated[bool, typer.Option()] = True) -> None:
 
     with session_scope() as s:
         _echo_json(apply_retention(s, settings, dry_run=dry_run))
+
+
+@app.command("db-usage")
+def db_usage(
+    days: Annotated[int, typer.Option(min=1, help="Pipeline runs of the last N days")] = 7,
+    as_json: Annotated[bool, typer.Option("--json", help="JSON instead of a table")] = False,
+) -> None:
+    """Database and table sizes (with indexes), each pipeline stage's average duration, and the
+    compute time the pipeline keeps a scale-to-zero database awake. Reads only."""
+    _settings()
+    from gjurme.db.session import session_scope
+    from gjurme.db.usage import database_usage, format_usage
+
+    with session_scope() as s:
+        usage = database_usage(s, days)
+    if as_json:
+        _echo_json(usage)
+    else:
+        typer.echo(format_usage(usage), nl=False)
 
 
 @app.command("entities-cleanup")

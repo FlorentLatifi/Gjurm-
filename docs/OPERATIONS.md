@@ -20,7 +20,7 @@ admin() { curl -fsS -H "Authorization: Bearer $TOKEN" "https://$DOMAIN/api/v1/ad
 | **Dead-man checks** (optional: `HEALTHCHECK_PING_URL`, `BACKUP_HEALTHCHECK_URL`) | The external service's e-mail/app | Every pipeline run and every backup pings (`/fail` on failure); the service alerts when pings stop: server down, scheduler stuck, backups not running ([DEPLOYMENT.md](DEPLOYMENT.md#8-verify)). |
 | **Alert webhook** (from the scheduler) | Slack / Discord / ntfy / generic JSON | Run failed, all sources down, source auto-disabled, LLM budget exhausted, LLM fatal error, circuit breaker open, data-quality failures, abnormal article volume. Deduplicated per key for 6 h; every alert (including suppressed ones) is in `ops.alert_events`. |
 | `GET /api/v1/status` (public) | Browser / curl / the dashboard's Status page | `ok` / `degraded` / `stale`, last run, scheduler heartbeat, backlog, per-source health. `degraded`: the last run was not `succeeded`, a source failed `SOURCE_FAILURE_PARTIAL_THRESHOLD` (3) fetches in a row, or a source is auto-disabled |
-| `GET /health/ready` | Caddy, deploy.sh, monitor | DB reachable and migration revision |
+| `GET /health/ready` | Caddy, deploy.sh | DB reachable and migration revision (the uptime monitor reads `/health` and the status instead, so it never wakes a scale-to-zero database: ADR-037) |
 | Docker healthchecks | `dc ps` | `db` (pg_isready), `api` (/health), `scheduler` (heartbeat ≤ 5 min old). Compose marks an unhealthy container but **does not restart it**, which is why the external monitor exists. |
 | Logs | `dc logs -f --tail 200 scheduler api` | JSON lines with `run_id` (pipeline) and `request_id` (API) for correlation |
 | Metrics | `/metrics`, internal only (404 through Caddy) | `gjurme_http_requests_total`, `gjurme_http_request_duration_seconds`, `gjurme_http_rate_limited_total`, `gjurme_pipeline_last_run_status`, `gjurme_pipeline_last_success_timestamp_seconds`, `gjurme_enrichment_backlog`, `gjurme_llm_cost_today_usd`, `gjurme_llm_daily_budget_usd`, `gjurme_source_active`, `gjurme_source_consecutive_failures`, `gjurme_metrics_db_up`. No Prometheus server is part of V1; the endpoint is ready for one on the internal network. |
@@ -139,7 +139,19 @@ An outlet that edits a headline after publishing sometimes lists the edit as a n
 On a server: `gjurme dedup-revisions --days 60` (report) and `--apply`. Both hold the pipeline lock.
 
 ### Check or retune story clustering
-`gj stories-review --hours 48` lists the multi-outlet stories, the weakest member of each story (possible wrong merges) and the closest near misses (possible missed merges). The *Source validation* workflow publishes the same report for the live feeds. To change the thresholds: set `STORY_SIMILARITY_THRESHOLD` (similarity to the whole story, default 0.45) or `STORY_MEMBER_SIMILARITY_THRESHOLD` (to its closest report, which also merges two stories that one report matches, default 0.5) in `.env`; lower merges more. Restart, then `gj cluster --rebuild-days 3` (story ids in that period change, so shared story links break). Merges during normal runs keep links working: a merged story's URL opens the story it joined. An article joins a story only once its analysis is done, or after `STORY_ENRICHMENT_WAIT_MINUTES` (default 360) without one, so while enrichment is paused or out of budget new articles reach stories with that delay. See [ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings).
+**Measure first.** `gj stories-eval` (in `backend/`, no database needed) scores the clustering on the hand-labelled live news in `tests/fixtures/stories/`: precision (pairs of articles in one story that report one event) and recall (pairs of one event that share a story), with the worst pairs listed. Try a value before setting it, e.g. `gj stories-eval --member-threshold 0.45`; how to add a sample from the live feeds is in [TESTING.md](TESTING.md#story-clustering-against-labelled-news). `gj stories-review --hours 48` lists the multi-outlet stories, the weakest member of each story (possible wrong merges) and the closest near misses (possible missed merges) on a running database; the *Source validation* workflow publishes it for the live feeds.
+
+**Settings** (`.env` on a server; repository variables of the same name on the free path, which `free-hosting.yml` passes on):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `STORY_SIMILARITY_THRESHOLD` | 0.45 | cosine of an article to a story's centroid that lets it join |
+| `STORY_MEMBER_SIMILARITY_THRESHOLD` | 0.4 | cosine to one of the story's reports that lets it join (a big story's centroid is diluted) |
+| `STORY_MERGE_SIMILARITY_THRESHOLD` | 0.5 | cosine of an article to a second story that merges the two stories |
+| `STORY_IDF_POWER` | 0.5 | IDF weights raised to this power; below 1 narrows the gap between rare and common words (1 = plain TF-IDF) |
+| `STORY_ENRICHMENT_WAIT_MINUTES` | 360 | how long an article waits for its analysis before it is clustered without one |
+
+Lower thresholds merge more. New values apply to articles clustered from the next run on; to re-cluster the last days, `gj cluster --rebuild-days 3` (story ids in that period change, so shared story links break; on the free path run it from a computer with `DATABASE_URL` set to the Neon database). Merges during normal runs keep links working: a merged story's URL opens the story it joined. An article joins a story only once its analysis is done, or after `STORY_ENRICHMENT_WAIT_MINUTES` without one, so while enrichment is paused or out of budget new articles reach stories with that delay. See [ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings).
 
 ### Rate an outlet
 Edit `bias`, `factuality`, `ownership`, `owner` and `ratings_note` in `sources.yaml` ([SOURCES.md](SOURCES.md#ratings)), commit and deploy; the `migrate` step syncs them. Ratings apply to every story at once (coverage is computed at query time).
@@ -183,7 +195,7 @@ curl -fsS https://$DOMAIN/api/v1/status | jq .status
 If a secret may have leaked, rotate first and investigate second. The token comparisons are constant-time, and secrets never appear in logs (`SecretStr`).
 
 ### Disk is filling up
-`df -h; docker system df`. Usual suspects: backups (retention is by count, so check the dump size trend), Docker images (deploy.sh prunes images older than 7 days), container logs (capped at 5 × 10 MB per container). Database growth: `dc exec db psql -U gjurme -c "SELECT pg_size_pretty(pg_database_size('gjurme'))"`. Retention runs daily and purges raw payloads and excerpts; `gj retention` shows what it would purge.
+`df -h; docker system df`. Usual suspects: backups (retention is by count, so check the dump size trend), Docker images (deploy.sh prunes images older than 7 days), container logs (capped at 5 × 10 MB per container). Database growth: `dc exec db psql -U gjurme -c "SELECT pg_size_pretty(pg_database_size('gjurme'))"`. Retention runs daily and purges raw payloads, excerpts, old feed entries, superseded analyses and old history ([DATA_MODEL.md](DATA_MODEL.md#retention)); `gj retention` shows what it would purge and `gj db-usage` which tables and indexes are large (on free hosting: *Actions → Free hosting → task: db-usage*).
 
 ### Scale up
 In order: a bigger VPS (vertical scaling covers this product for a long time), a higher `ENRICH_CONCURRENCY` / budget, more uvicorn workers. At 365k articles the 30-day pages take at most ~0.25 s uncached; year-long source pages take 2–4 s ([TESTING.md](TESTING.md#performance)). Responses are cached for 2 minutes, and at most `API_MAX_CONCURRENT_COMPUTATIONS` uncached responses are computed at once.

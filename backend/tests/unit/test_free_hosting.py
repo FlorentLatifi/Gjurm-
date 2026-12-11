@@ -50,8 +50,9 @@ def test_serverless_defaults_are_a_valid_production_configuration(
     assert (settings.db_pool_size, settings.db_max_overflow, settings.cdn_cache_seconds) == (
         1,
         2,
-        300,
+        1800,
     )
+    assert settings.scheduler_interval_minutes == 30  # the workflow's cadence (edge_cache.py)
     # fewer concurrent computations than pooled connections, as everywhere
     assert (
         settings.api_max_concurrent_computations < settings.db_pool_size + settings.db_max_overflow
@@ -160,7 +161,8 @@ def test_security_headers_are_the_caddyfiles() -> None:
 def test_rewrites_send_api_paths_to_the_function_and_the_rest_to_the_app() -> None:
     rewrites = VERCEL["rewrites"]
     fallback = rewrites[-1]
-    # last, so the crawler rule and the API win; a missing /assets/ chunk stays a real 404
+    # last, so the crawler rule and the API win; a missing /assets/ chunk stays a real 404, and
+    # Vercel's own /_vercel/ paths (Web Analytics' script and beacon) are not the app
     assert fallback == {
         "source": "/:path((?!api/|assets/|_vercel/).*)",
         "destination": "/index.html",
@@ -213,3 +215,20 @@ def test_the_unpooled_database_url_wins(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://u:p@ep-x.neon.tech/db")
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     assert settings.database_url == "postgresql+psycopg://u:p@ep-x.neon.tech/db"
+
+
+def test_the_free_paths_story_settings_default_to_the_codes() -> None:
+    """The workflow repeats each STORY_* default for an unset repository variable; a default
+    changed in config.py must change there too, or the free path keeps the old value."""
+    from gjurme.config import Settings
+
+    workflow = (Path(__file__).parents[3] / ".github/workflows/free-hosting.yml").read_text()
+    found = dict(re.findall(r"(STORY_\w+): \$\{\{ vars\.\1 \|\| '([^']+)' \}\}", workflow))
+    assert set(found) == {
+        "STORY_SIMILARITY_THRESHOLD",
+        "STORY_MEMBER_SIMILARITY_THRESHOLD",
+        "STORY_MERGE_SIMILARITY_THRESHOLD",
+        "STORY_IDF_POWER",
+    }
+    for name, value in found.items():
+        assert float(value) == Settings.model_fields[name.lower()].default, name

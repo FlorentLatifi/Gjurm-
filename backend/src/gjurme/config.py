@@ -168,21 +168,37 @@ class Settings(BaseSettings):
     allow_fake_llm_in_production: bool = False
 
     # --- stories (clustering of articles that report the same event) -----------------------
-    # Cosine similarity of an article to a story's TF-IDF centroid needed to join it. Hand
-    # calibrated (ADR-020): lower merges more paraphrases but also more different events.
+    # Measured on hand-labelled live news (`gjurme stories-eval`, docs/TESTING.md; ADR-020):
+    # lower thresholds merge more paraphrases but also more different events.
+    # Cosine similarity of an article to a story's TF-IDF centroid needed to join it.
     story_similarity_threshold: float = Field(default=0.45, gt=0, lt=1)
     # Cosine similarity to a single member that also lets an article join a story (a large
-    # story's centroid is diluted by its other reports), and that an article needs to a second
-    # story to merge the two. Higher than the centroid threshold: one report is weaker evidence.
-    story_member_similarity_threshold: float = Field(default=0.5, gt=0, lt=1)
+    # story's centroid is diluted by its other reports).
+    story_member_similarity_threshold: float = Field(default=0.4, gt=0, lt=1)
+    # Cosine of an article to a second story that merges the two stories. Higher than the
+    # member threshold: merging two whole stories on one report needs stronger evidence.
+    story_merge_similarity_threshold: float = Field(default=0.5, gt=0, lt=1)
+    # IDF weights are raised to this power: below 1 narrows the gap between rare and common words.
+    story_idf_power: float = Field(default=0.5, gt=0, le=2)
     # How long an article waits for its analysis before it is clustered without one. The guards
     # that keep look-alike events apart read the analysis' place and person names.
     story_enrichment_wait_minutes: int = Field(default=360, ge=0)
 
     # --- scheduler -------------------------------------------------------------------------
     scheduler_interval_minutes: int = Field(default=15, ge=1)
+    # Retention (pipeline/retention.py, docs/DATA_MODEL.md#retention). The product (articles,
+    # stories, entities, the current analysis) is kept forever; these only bound what no page
+    # shows. Free hosting shortens them (free-hosting.yml) to stay inside 1 GB.
     retention_raw_payload_days: int = Field(default=30, ge=1)
     retention_excerpt_days: int = Field(default=90, ge=1)
+    # processed feed entries the feed has not listed for this long (the payload goes earlier)
+    retention_feed_item_days: int = Field(default=90, ge=7)
+    retention_fetch_days: int = Field(default=90, ge=2)
+    # enrichment attempts that are not an article's current analysis (and cost nothing)
+    retention_superseded_enrichment_days: int = Field(default=90, ge=2)
+    retention_raw_response_days: int = Field(default=90, ge=1)
+    # pipeline runs with their quality results, and alert events
+    retention_run_days: int = Field(default=180, ge=8)
 
     # --- API -------------------------------------------------------------------------------
     admin_api_token: SecretStr | None = None
@@ -196,9 +212,12 @@ class Settings(BaseSettings):
     rate_limit_search_per_minute: int = Field(default=90, ge=1)
     api_cache_ttl_seconds: int = Field(default=120, ge=0)
     # Behind a CDN that caches by CDN-Cache-Control (Vercel, Cloudflare): public answers are
-    # kept at the edge this long (0 = do not send the header). Each answer served from the CDN
-    # is one function call and one database wake-up less on free serverless hosting.
+    # kept at the edge until just after the next pipeline run, at most this long (0 = do not
+    # send the header; api/edge_cache.py). Each answer served from the CDN is one function call
+    # and one database wake-up less on free serverless hosting.
     cdn_cache_seconds: int = Field(default=0, ge=0)
+    # ...and served from the CDN this long when the API fails (0 = never).
+    cdn_stale_if_error_seconds: int = Field(default=7 * 86400, ge=0)
     # Responses computed at once (cache misses) per API process; the rest wait briefly, then
     # get 503. Keep it below the DB pool (DB_POOL_SIZE + DB_MAX_OVERFLOW) so cheap requests
     # always find a connection.
