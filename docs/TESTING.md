@@ -9,6 +9,7 @@
 | End-to-end (full Docker stack, demo data, real browser) | Playwright + axe-core | 36 scenarios × 2 viewports = 72 | CI `e2e` job |
 | Live sources (real feeds on GitHub runners) | `gjurme` CLI in a workflow | 1 pipeline run + story clustering review + story-evaluation sample | *Source validation* workflow (weekly + manual) |
 | Story clustering against labelled live news | `gjurme stories-eval` | 2 samples of 301 live articles | CI `backend` job (a unit test holds the scores), locally ([below](#story-clustering-against-labelled-news)) |
+| Analysis quality against labelled live news | `gjurme enrich-eval` | 150 live articles, labelled; recorded answers of each model | CI `backend` job (fails below the baseline), models recorded by hand ([AI_ENRICHMENT.md](AI_ENRICHMENT.md#measured-quality)) |
 | Performance (365k articles) | `backend/scripts/benchmark.py` | 19 queries | manual ([below](#performance)) |
 
 Backend coverage gate: **85%** (currently 90%). CI on GitHub passed all four check jobs (backend, frontend, security, E2E) for the full stack, for example [run #1](https://github.com/FlorentLatifi/Gjurm-/actions/runs/36052875049).
