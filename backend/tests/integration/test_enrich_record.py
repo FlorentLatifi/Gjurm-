@@ -135,7 +135,7 @@ def test_record_then_score(db, cli_env, tmp_path: Path) -> None:  # type: ignore
     args = ["enrich-eval", "--gold", str(gold), "--recorded", str(merged)]
     result = runner.invoke(app, [*args, "--write-baseline", str(baseline)])
     assert result.exit_code == 0, result.output
-    assert "| fake model |" in result.output and "| keyword rules |" in result.output
+    assert "| fake model |" in result.output and "| keyword rules (headline" in result.output
     result = runner.invoke(app, [*args, "--baseline", str(baseline)])
     assert result.exit_code == 0, result.output
 

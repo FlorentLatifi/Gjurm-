@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added (analysis quality, 2026-12-11, results)
+- **First measurement of the analysis** ([AI_ENRICHMENT.md](docs/AI_ENRICHMENT.md#measured-quality)): the *Enrichment evaluation* run of 11 Dec recorded the live site's Gemini model, `gemma3:4b`, `qwen3:4b` and the keyword rules on the 150-article gold set (`recorded-2026-12-11.json`), 20 of which are labelled so far. Gemini 60 % topic and 70 % tone accuracy, the rules 25 % and 60 %; valid JSON from every model; the local models invented names in 10–16 % of articles (all dropped by grounding). CI now fails when a score falls more than 2 points below `tests/fixtures/enrich/baseline.json`.
+- `enrich-eval` scores over the articles each analysis answered (an HTTP error is availability, shown in *Answered*), gives 95 % intervals for the accuracies, and a second table needing no labels: valid JSON, invented names and latency over every recorded article.
+- The labelling page offers every analysis' names as suggestions, none pre-selected, and lets a name be corrected: offering only the live analysis' names (mostly the keyword rules') biased the first labels towards the rules.
+
 ### Added (analysis quality, 2026-12-11)
 - **`gjurme enrich-eval`: the analysis measured on hand-labelled real news** ([AI_ENRICHMENT.md](docs/AI_ENRICHMENT.md#measured-quality)). A gold set of 150 live articles of 4–10 Dec 2026 (`gjurme enrich-sample`, from the public API: 23 outlets, every topic, one article per story) to label with topic, tone and names; derived data only. The *Enrichment evaluation* workflow (manual, $0) records the live site's Gemini model and `gemma3:4b` and `qwen3:4b` on Ollama as the ENRICH stage calls them, reading the excerpts from the database without keeping them: each answer and the input's folded words. `enrich-eval` scores topic accuracy and macro-F1, tone accuracy, entity precision and recall in any case form, invented names, valid JSON and latency, through the pipeline's own parsing and grounding. CI runs it on every push against a committed baseline once the labels and a recorded run exist.
 

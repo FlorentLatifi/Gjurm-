@@ -48,6 +48,7 @@ from gjurme.ingestion.normalize import normalize_key
 from gjurme.taxonomy import TOPIC_SLUGS
 
 SENTIMENTS = ("negative", "neutral", "positive")
+RULES_CI = "keyword rules (headline + input words, rerun in CI)"
 ENTITY_TYPES = ("person", "organization", "location")
 FORMAT = 1  # of the gold and recorded files
 
@@ -629,11 +630,13 @@ class Scores:
     articles_with_invented: float
     latency_median_ms: float | None
     latency_p90_ms: float | None
+    topic_hits: int = 0
+    sentiment_hits: int = 0
     confusion: dict[str, Counter[str]] = field(default_factory=dict)
 
     @property
     def valid_share(self) -> float:
-        return self.valid / self.articles if self.articles else 0.0
+        return self.valid / self.answered if self.answered else 0.0
 
     def as_dict(self) -> dict[str, Any]:
         keys = [
@@ -663,7 +666,9 @@ class Scores:
 
 
 def score(name: str, gold: Sequence[GoldArticle], preds: Sequence[Prediction]) -> Scores:
-    """Scores over every gold article; one without a valid answer counts as wrong."""
+    """Scores over the articles the analysis answered; an answer that is not valid JSON counts
+    as wrong. No answer at all (an HTTP error, a used-up quota) is the provider's availability,
+    not the analysis' quality: it is counted in ``answered``, not in the scores."""
     by_id = {p.id: p for p in preds}
     topic_pairs: list[tuple[str, str | None]] = []
     sent_hits = 0
@@ -671,12 +676,16 @@ def score(name: str, gold: Sequence[GoldArticle], preds: Sequence[Prediction]) -
     invented = 0
     with_invented = 0
     confusion: dict[str, Counter[str]] = defaultdict(Counter)
+    answered: list[Prediction] = []
     for g in gold:
         if g.topic is None:
             raise GoldError(f"article {g.id} is not labelled")
         p = by_id.get(g.id) or Prediction(id=g.id, valid=False, failed=True)
+        if p.failed:
+            continue
+        answered.append(p)
         topic_pairs.append((g.topic, p.topic if p.valid else None))
-        confusion[g.topic][p.topic if p.valid and p.topic else "(none)"] += 1
+        confusion[g.topic][p.topic if p.valid and p.topic else "(invalid)"] += 1
         sent_hits += int(p.valid and p.sentiment == g.sentiment)
         gold_ents = reachable_entities(g)
         n_gold += len(gold_ents)
@@ -686,17 +695,16 @@ def score(name: str, gold: Sequence[GoldArticle], preds: Sequence[Prediction]) -
             tp_untyped += _match_entities(gold_ents, p.entities, typed=False)
             invented += len(p.invented)
             with_invented += int(bool(p.invented))
-    n = len(gold)
+    n = len(answered)
     prec = tp / n_pred if n_pred else 0.0
     rec = tp / n_gold if n_gold else 0.0
-    lat = sorted(p.latency_ms for p in preds if p.latency_ms is not None and not p.failed)
-    got = [by_id[g.id] for g in gold if g.id in by_id]
+    lat = sorted(p.latency_ms for p in answered if p.latency_ms is not None)
     return Scores(
         name=name,
-        articles=n,
-        answered=sum(1 for p in got if not p.failed),
-        valid=sum(1 for p in got if p.valid),
-        repaired=sum(1 for p in got if p.valid and p.repaired),
+        articles=len(gold),
+        answered=n,
+        valid=sum(1 for p in answered if p.valid),
+        repaired=sum(1 for p in answered if p.valid and p.repaired),
         topic_accuracy=sum(1 for gt, pt in topic_pairs if gt == pt) / n if n else 0.0,
         topic_macro_f1=macro_f1(topic_pairs),
         sentiment_accuracy=sent_hits / n if n else 0.0,
@@ -709,6 +717,8 @@ def score(name: str, gold: Sequence[GoldArticle], preds: Sequence[Prediction]) -
         articles_with_invented=with_invented / n if n else 0.0,
         latency_median_ms=statistics.median(lat) if lat else None,
         latency_p90_ms=lat[min(len(lat) - 1, math.ceil(0.9 * len(lat)) - 1)] if lat else None,
+        topic_hits=sum(1 for gt, pt in topic_pairs if gt == pt),
+        sentiment_hits=sent_hits,
         confusion=dict(confusion),
     )
 
@@ -733,11 +743,78 @@ def evaluate(gold_path: Path, recorded_paths: Sequence[Path]) -> list[Scores]:
     gold = load_gold(gold_path, tokens)
     if not gold:
         raise GoldError(f"{gold_path}: no labelled article")
-    results = [score("keyword rules", gold, predict_rules(gold))]
+    results = [score(RULES_CI, gold, predict_rules(gold))]
     for run in runs:
         for name, prov in run["providers"].items():
             results.append(score(name, gold, predict_recorded(gold, prov["records"])))
     return results
+
+
+@dataclass(slots=True)
+class Answers:
+    """What needs no label: over every recorded article of the gold set."""
+
+    name: str
+    articles: int
+    answered: int
+    valid: int
+    repaired: int
+    invented_per_100: float
+    articles_with_invented: float
+    latency_median_ms: float | None
+    latency_p90_ms: float | None
+
+
+def label_free(gold_path: Path, recorded_paths: Sequence[Path]) -> list[Answers]:
+    """Valid JSON, invented names and latency of every recorded answer, labelled or not."""
+    runs = [load_recorded(p) for p in recorded_paths]
+    tokens: dict[int, list[str]] = {}
+    for run in runs:
+        tokens.update({int(k): v for k, v in run.get("tokens", {}).items()})
+    gold = load_gold(gold_path, tokens, labelled_only=False)
+    out = []
+    for run in runs:
+        for name, prov in run["providers"].items():
+            preds = [p for p in predict_recorded(gold, prov["records"]) if not p.failed]
+            valid = [p for p in preds if p.valid]
+            lat = sorted(p.latency_ms for p in preds if p.latency_ms is not None)
+            n = len(preds)
+            out.append(
+                Answers(
+                    name=name,
+                    articles=len(gold),
+                    answered=n,
+                    valid=len(valid),
+                    repaired=sum(1 for p in valid if p.repaired),
+                    invented_per_100=100 * sum(len(p.invented) for p in valid) / n if n else 0.0,
+                    articles_with_invented=sum(1 for p in valid if p.invented) / n if n else 0.0,
+                    latency_median_ms=statistics.median(lat) if lat else None,
+                    latency_p90_ms=(
+                        lat[min(len(lat) - 1, math.ceil(0.9 * len(lat)) - 1)] if lat else None
+                    ),
+                )
+            )
+    return out
+
+
+def report_label_free(rows: Sequence[Answers]) -> str:
+    head = (
+        "| Analysis | Answered | Valid JSON | Invented names / 100 articles | "
+        "Articles with an invented name | Latency / article (median, p90) |\n"
+        "|---|---|---|---|---|---|"
+    )
+    body = [
+        f"| {r.name} | {r.answered}/{r.articles} | {_pct_ci(r.valid, r.answered)}"
+        f"{f', {r.repaired} repaired' if r.repaired else ''} | {r.invented_per_100:.1f} | "
+        f"{_pct(r.articles_with_invented)} | {_ms(r.latency_median_ms)}, {_ms(r.latency_p90_ms)} |"
+        for r in rows
+    ]
+    n = rows[0].articles if rows else 0
+    return (
+        "\n".join([head, *body])
+        + f"\n\nEvery recorded article of the gold set ({n}), labelled or not: "
+        "these need no label.\n"
+    )
 
 
 BASELINE_KEYS = (
@@ -782,6 +859,21 @@ def _pct(v: float) -> str:
     return f"{100 * v:.1f} %"
 
 
+def wilson(hits: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """The 95 % Wilson interval of a share: how far a score from a small sample can be off."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = hits / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def _pct_ci(hits: int, n: int) -> str:
+    lo, hi = wilson(hits, n)
+    return f"{100 * hits / n:.0f} % ({100 * lo:.0f}–{100 * hi:.0f})" if n else "—"
+
+
 def _ms(v: float | None) -> str:
     if v is None:
         return "—"
@@ -791,21 +883,26 @@ def _ms(v: float | None) -> str:
 def report(results: Sequence[Scores]) -> str:
     """A Markdown table, one provider a row."""
     head = (
-        "| Analysis | Topic accuracy | Topic macro-F1 | Tone accuracy | Entity precision | "
-        "Entity recall | Invented names / 100 articles | Valid JSON | Latency / article "
-        "(median, p90) |\n|---|---|---|---|---|---|---|---|---|"
+        "| Analysis | Answered | Topic accuracy | Topic macro-F1 | Tone accuracy | "
+        "Entity precision | Entity recall | Invented names / 100 articles | Valid JSON | "
+        "Latency / article (median, p90) |\n|---|---|---|---|---|---|---|---|---|---|"
     )
     rows = [
-        f"| {r.name} | {_pct(r.topic_accuracy)} | {r.topic_macro_f1:.3f} | "
-        f"{_pct(r.sentiment_accuracy)} | {_pct(r.entity_precision)} | {_pct(r.entity_recall)} | "
-        f"{r.invented_per_100:.1f} | {r.valid}/{r.articles}"
+        f"| {r.name} | {r.answered}/{r.articles} | {_pct_ci(r.topic_hits, r.answered)} | "
+        f"{r.topic_macro_f1:.3f} | "
+        f"{_pct_ci(r.sentiment_hits, r.answered)} | {_pct(r.entity_precision)} | "
+        f"{_pct(r.entity_recall)} | "
+        f"{r.invented_per_100:.1f} | {r.valid}/{r.answered}"
         f"{f' ({r.repaired} repaired)' if r.repaired else ''} | "
         f"{_ms(r.latency_median_ms)}, {_ms(r.latency_p90_ms)} |"
         for r in results
     ]
     n = results[0].articles if results else 0
     note = (
-        f"\n{n} hand-labelled articles. Entities match in any case form (Kosova = Kosovës) and "
-        "need the right type; gold names the input does not contain are left out of recall."
+        f"\n{n} hand-labelled articles; in brackets the 95 % interval (Wilson) of an accuracy. "
+        "The scores are over the articles each analysis answered (an "
+        "answer that is not valid JSON counts as wrong). Entities match in any case form "
+        "(Kosova = Kosovës) and need the right type; gold names the input does not contain are "
+        "left out of recall."
     )
     return "\n".join([head, *rows]) + "\n" + note + "\n"

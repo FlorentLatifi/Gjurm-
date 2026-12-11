@@ -1,0 +1,47 @@
+{
+  "keyword rules (headline + input words, rerun in CI)": {
+    "topic_accuracy": 0.3,
+    "topic_macro_f1": 0.299,
+    "sentiment_accuracy": 0.6,
+    "entity_precision": 0.4,
+    "entity_recall": 0.2439,
+    "valid_share": 1.0,
+    "invented_per_100": 0.0
+  },
+  "gemini-flash-lite-latest (live site, 5 a request)": {
+    "topic_accuracy": 0.6,
+    "topic_macro_f1": 0.4786,
+    "sentiment_accuracy": 0.7,
+    "entity_precision": 0.6857,
+    "entity_recall": 0.5854,
+    "valid_share": 1.0,
+    "invented_per_100": 0.0
+  },
+  "keyword rules, full text": {
+    "topic_accuracy": 0.25,
+    "topic_macro_f1": 0.26,
+    "sentiment_accuracy": 0.6,
+    "entity_precision": 0.5333,
+    "entity_recall": 0.7805,
+    "valid_share": 1.0,
+    "invented_per_100": 0.0
+  },
+  "gemma3:4b (Ollama, CPU runner)": {
+    "topic_accuracy": 0.4,
+    "topic_macro_f1": 0.3132,
+    "sentiment_accuracy": 0.7,
+    "entity_precision": 0.4528,
+    "entity_recall": 0.5854,
+    "valid_share": 1.0,
+    "invented_per_100": 35.0
+  },
+  "qwen3:4b (Ollama, CPU runner)": {
+    "topic_accuracy": 0.4,
+    "topic_macro_f1": 0.2976,
+    "sentiment_accuracy": 0.5,
+    "entity_precision": 0.6,
+    "entity_recall": 0.5122,
+    "valid_share": 1.0,
+    "invented_per_100": 15.0
+  }
+}

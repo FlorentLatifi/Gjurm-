@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from gjurme.enrichment.evaluation import (
+    RULES_CI,
     Candidate,
     GoldArticle,
     GoldError,
@@ -308,7 +309,7 @@ def test_evaluate_end_to_end(tmp_path: Path) -> None:
     rec_path = tmp_path / "recorded-x.json"
     rec_path.write_text(json.dumps(rec))
     results = evaluate(gold_path, [rec_path])
-    assert [r.name for r in results] == ["keyword rules", "model-x"]
+    assert [r.name for r in results] == [RULES_CI, "model-x"]
     m = results[1]
     assert m.topic_accuracy == 1.0 and m.entity_precision == 1.0 and m.entity_recall == 1.0
 
@@ -357,3 +358,42 @@ def test_sample_from_the_public_api() -> None:
     assert all(a["candidates"] == [{"name": "Kosova", "type": "location"}] for a in arts)
     assert all(a["topic"] is None and a["entities"] is None for a in arts)
     assert json.loads(dumps(data)) == data
+
+
+def test_wilson_interval() -> None:
+    from gjurme.enrichment.evaluation import wilson
+
+    lo, hi = wilson(12, 20)
+    assert 0.38 < lo < 0.40 and 0.77 < hi < 0.79
+    assert wilson(0, 0) == (0.0, 0.0)
+
+
+def test_label_free_scores_cover_every_recorded_article(tmp_path: Path) -> None:
+    from gjurme.enrichment.evaluation import label_free, report_label_free
+
+    arts = [
+        {"id": i, "article_id": 10 + i, "outlet": "koha", "source_name": "KOHA",
+         "published_at": "2026-12-08T09:00:00Z", "title": "Qeveria e Kosovës", "topic": None}
+        for i in (1, 2)
+    ]  # fmt: skip
+    gold_path = tmp_path / "gold.json"
+    gold_path.write_text(json.dumps({"articles": arts}))
+    invented = _answer(entities=[{"name": "Edi Rama", "type": "person"}])
+    rec = {
+        "format": 1,
+        "tokens": {"1": text_tokens("Qeveria e Kosovës", None), "2": []},
+        "providers": {
+            "m": {
+                "records": [
+                    {"id": 1, "status": "succeeded", "raw": invented, "latency_ms": 10},
+                    {"id": 2, "status": "failed", "raw": None, "latency_ms": None},
+                ]
+            }
+        },
+    }
+    rec_path = tmp_path / "recorded-x.json"
+    rec_path.write_text(json.dumps(rec))
+    [row] = label_free(gold_path, [rec_path])
+    assert (row.articles, row.answered, row.valid) == (2, 1, 1)
+    assert row.invented_per_100 == 100.0 and row.latency_median_ms == 10
+    assert "| m | 1/2 |" in report_label_free([row])
