@@ -531,6 +531,10 @@ def enrich_eval(
         merge.write_text(json.dumps(merge_recorded(parts), ensure_ascii=False, indent=1) + "\n")
         typer.echo(f"{len(parts)} recorded parts → {merge}")
         return
+    from gjurme.enrichment.evaluation import label_free, report_label_free
+
+    if paths:
+        typer.echo(report_label_free(label_free(gold, paths)))
     results = evaluate(gold, paths)
     typer.echo(report(results))
     if json_out is not None:

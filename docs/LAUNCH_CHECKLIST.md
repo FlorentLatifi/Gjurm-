@@ -8,7 +8,8 @@ Legend: ✅ done and verified (evidence linked) · 👤 needs the owner (account
 |---|---|---|
 | ✅ | Pipeline: ingest → process → enrich → cluster → quality → alerts | 300 backend tests incl. 109 against PostgreSQL ([TESTING.md](TESTING.md)) |
 | ✅ | Real sources work | [Source validation run](https://github.com/FlorentLatifi/Gjurm-/actions/runs/36046867715): 5 feeds verified, 91 live articles, 0 rejects |
-| ✅ | Claude integration (request shape, parsing, errors, cost) | Wire-level tests with the real SDK. **Output quality on real articles not yet evaluated** (needs a key, see 3.1). |
+| ✅ | Claude integration (request shape, parsing, errors, cost) | Wire-level tests with the real SDK. Claude's output quality on real articles not evaluated (no key). |
+| ✅ | Analysis quality measured (free models and rules) | `gjurme enrich-eval` on hand-labelled live articles, in CI against a baseline ([AI_ENRICHMENT.md](AI_ENRICHMENT.md#measured-quality)). **Preliminary: 20 of 150 labelled**; label the rest with the labelling page, then rewrite the baseline. |
 | ✅ | Site works and is accessible | 72 Playwright tests (36 scenarios × desktop and phone) incl. axe-core on every page; 53 component tests |
 | ✅ | Stories group the same event across outlets | Live feeds: 123 articles → 13 multi-outlet stories, all correct ([ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)) |
 | ✅ | Fast and stable on a slow phone | 1.6 Mbit/s, 150 ms, CPU 4× slower: first story 2.0–2.4 s, LCP ≤ 2.0 s, layout shift 0.002 ([TESTING.md](TESTING.md#frontend-cold-loads-on-a-slow-phone)); bundle budgets enforced in CI |

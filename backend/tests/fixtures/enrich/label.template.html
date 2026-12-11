@@ -84,7 +84,7 @@ details summary{cursor:pointer;font-weight:600}
    <form class="add" id="addf"><input id="addn" placeholder="Shto një emër, në trajtën bazë (p.sh. Kosova)" autocomplete="off" aria-label="Emri">
     <select id="addt" aria-label="Lloji"><option value="person">person</option><option value="organization">organizatë</option><option value="location">vend</option></select>
     <button class="btn" type="submit">Shto</button></form>
-   <p class="note">Shenjat e propozuara vijnë nga analiza live: kliko një emër për ta pranuar ose hequr, kliko llojin për ta ndërruar.</p>
+   <p class="note">Propozimet vijnë nga të gjitha analizat (Gemini, dy modele lokale, rregullat), asnjë i zgjedhur: kliko një emër për ta pranuar ose hequr, llojin për ta ndërruar, ✎ për ta korrigjuar (p.sh. "What Pompeii Reveals About" → Pompeii). Mos prano copa titujsh dhe emra të përgjithshëm.</p>
   </section>
   <div class="act">
    <button class="btn" id="prev" type="button">← Prapa</button>
@@ -152,7 +152,7 @@ function render() {
   $('tone').innerHTML = tones.map(([v, n, k, c]) =>
     `<button type="button" class="opt ${c}${draft.sentiment === v ? ' on' : ''}" data-s="${esc(v)}"><kbd>${esc(k)}</kbd>${esc(n)}</button>`).join('');
   $('chips').innerHTML = draft.entities.map((e, i) =>
-    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on ? 'true' : 'false'}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${esc(typeName[e.type] || e.type)}</button></span>`).join('')
+    `<span class="chip ${e.on ? 'on' : 'off'}"><button type="button" class="n" data-e="${i}" aria-pressed="${e.on ? 'true' : 'false'}">${esc(e.name)}</button><button type="button" class="t" data-ty="${i}">${esc(typeName[e.type] || e.type)}</button><button type="button" class="t" data-ed="${i}" aria-label="Ndrysho emrin">✎</button></span>`).join('')
     || '<span class="note">Asnjë emër i propozuar.</span>';
   $('prev').disabled = cur === 0;
   renderStrip();
@@ -188,6 +188,11 @@ $('chips').addEventListener('click', e => {
   const n = e.target.closest('[data-e]'), t = e.target.closest('[data-ty]');
   if (n) { const x = draft.entities[+n.dataset.e]; x.on = !x.on; render(); }
   if (t) { const x = draft.entities[+t.dataset.ty]; const o = Object.keys(typeName); x.type = o[(o.indexOf(x.type) + 1) % 3]; x.on = true; render(); }
+  const ed = e.target.closest('[data-ed]');
+  if (ed) {  // the name goes to the field below, to be corrected and added again
+    const [x] = draft.entities.splice(+ed.dataset.ed, 1);
+    $('addn').value = x.name; $('addt').value = x.type; render(); $('addn').focus();
+  }
 });
 $('addf').addEventListener('submit', e => {
   e.preventDefault();
