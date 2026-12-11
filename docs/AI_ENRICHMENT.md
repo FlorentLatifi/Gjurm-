@@ -271,6 +271,36 @@ The run's stats show it per model: `requests`, `request_cap`, `quota_capped`, `r
 
 Worked example: Gemini with `LLM_REQUESTS_PER_DAY` = 250 and 5 articles a request, runs every 30 minutes. At 08:11 UTC (00:11 in California, 48 runs left) a run may send ⌈250 / 48⌉ = 6 requests, up to 30 articles; at 19:11 UTC with 160 used and 26 runs left, ⌈90 / 26⌉ = 4. About 25 articles every half hour get Gemini all day. If Groq's limits page (console.groq.com/settings/limits) shows 200,000 tokens a day for `openai/gpt-oss-120b`, that is about 60 articles at 3,100 tokens each: `LLM_FALLBACK_REQUESTS_PER_DAY` = 60 spreads them as one or two a run, and `LLM_FALLBACK_REQUESTS_PER_MINUTE` = 2 keeps those under 8,000 tokens a minute.
 
+## Measured quality
+
+How good the topic, tone and names are, measured on real news labelled by hand: `gjurme enrich-eval`.
+
+**Gold set** (`backend/tests/fixtures/enrich/gold.json`). 150 articles of 7 days (4–10 Dec 2026) drawn from the public API by `gjurme enrich-sample`: every outlet that published in the window (23), every topic the live analysis saw (each gets a few articles first, the rest follows their share), one article per story, seed 2026. The operator labels each with its primary topic (19 slugs), its tone and the proper names in its headline and opening lines, in the base form the prompt asks for, with a small labelling page (`tests/fixtures/enrich/label.template.html`, published as a private Claude artifact; keyboard: 1–9, 0, q–o for the topics, a/s/d for the tone). The labels follow the prompt's own rules ([above](#the-system-prompt-summary)). Only derived data is kept (ADR-003): headline, outlet, time, URL, labels; never the excerpt.
+
+**Recorded runs.** The *Enrichment evaluation* workflow (manual, $0) reads each article's excerpt from the database, keeps it in memory, and sends the articles to each analysis exactly as the ENRICH stage does (same prompt, same batching, `service.call_llm_batch`):
+
+| Analysis | How it runs |
+|---|---|
+| Keyword rules | `FakeProvider`, on the headline and the full excerpt in the recorded run; in CI anew on the headline and the input's words |
+| `gemini-flash-lite-latest` | the live site's model, its free tier, 5 articles a request as on the site (about 30 of its 250–300 requests a day) |
+| `gemma3:4b`, `qwen3:4b` | Ollama on GitHub's 4-core runner, CPU only, one article a request, four jobs a model; `qwen3:4b` with `reasoning_effort=none` |
+| Claude | not measured: there is no API key, and the live site does not use it |
+
+What a run keeps is derived data only: each answer's raw JSON, its status and latency, and each input's **tokens** (the distinct folded words of headline and excerpt, sorted). The grounding check reads nothing else of the text (`grounding.py` compares sets of folded words), so scoring a recorded answer against the tokens gives the same verdict as against the excerpt; a unit test holds that. The job log carries the run in tagged lines, and `gjurme enrich-eval --from-log <logs> --merge tests/fixtures/enrich/recorded-<date>.json` rebuilds it.
+
+**Scores**, all over every labelled article (no answer, or an invalid one, counts as wrong):
+
+- **Topic:** accuracy of `primary_topic`, and macro-F1 over the topics (each topic weighs the same, so the rare ones count).
+- **Tone:** accuracy of the three labels.
+- **Names:** precision and recall of the entities, after the pipeline's own parsing, repairs and grounding (`service._finish`). One name in another case form is one entity, as on the site (`entities.same_entity`: Kosova = Kosovës = Kosovën), and the type must match (an untyped figure is in `--json`). Gold names the input does not contain (a labeller who read on) are left out of recall: no model could have found them.
+- **Invented names:** names an answer gave that the text does not contain, which the grounding check dropped, per 100 articles. The site never shows them; they show how much a model makes up.
+- **Valid JSON:** answers that parsed into the schema, with how many needed a repair; an answer that is missing counts as invalid.
+- **Latency:** median and 90th percentile per article (a request for five articles counts a fifth for each).
+
+Results: see the table below once the gold set is labelled and recorded (docs/LAUNCH_CHECKLIST.md).
+
+**In CI** the `backend` job runs `gjurme enrich-eval --baseline tests/fixtures/enrich/baseline.json`: the keyword rules anew and every recorded answer through the current parsing and grounding code. No model is called, nothing costs anything, and the result is the same on every run. It fails when a score falls more than 2 points below the committed baseline, or the invented names rise by more than 2 per 100 articles: a change to the rules, the repairs, the grounding or the entity matching that lowers the quality stops the merge. A prompt or model change needs a new recorded run (the workflow, by hand), then a new baseline: `gjurme enrich-eval --write-baseline tests/fixtures/enrich/baseline.json`.
+
 ## Testing without a key
 
 - **FakeProvider** (`LLM_PROVIDER=fake`): deterministic keyword heuristics for development, the demo and tests. It is refused in staging and production unless explicitly allowed.

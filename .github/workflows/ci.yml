@@ -58,6 +58,17 @@ jobs:
         run: uv run mypy
       - name: Tests (unit + integration, migrations drift check)
         run: uv run pytest --cov=gjurme --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=85
+      # The analysis' quality on the hand-labelled gold set, from recorded model answers and the
+      # keyword rules: deterministic, $0, no model called. Fails when a score falls more than 2
+      # points below the committed baseline (docs/AI_ENRICHMENT.md#measured-quality).
+      - name: Analysis quality (gold set, recorded answers)
+        run: |
+          set -o pipefail
+          if [ ! -f tests/fixtures/enrich/baseline.json ]; then
+            echo "No baseline yet: the gold set is still being labelled."
+            exit 0
+          fi
+          uv run gjurme enrich-eval --baseline tests/fixtures/enrich/baseline.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
