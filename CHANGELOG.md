@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security (images, 2026-12-11)
+- **The web image's scan failed on the default branch again**: a new HIGH CVE in the Caddy binary's `github.com/klauspost/compress` v1.18.7 (CVE-2026-116591, zstd), fixed in 1.20.2, so no image was published for the server path (the Vercel deploy is not affected). The Caddy build now pins 1.20.2 (ADR-017). Checked by building the same Caddy v2.11.4 with Go 1.27.5 and scanning it with Trivy 0.70.0 (HIGH/CRITICAL, fixed only): the old pin reproduces the finding, the new one scans clean.
+
 ### Added (analysis quality, 2026-12-11, results)
 - **First measurement of the analysis** ([AI_ENRICHMENT.md](docs/AI_ENRICHMENT.md#measured-quality)): the *Enrichment evaluation* run of 11 Dec recorded the live site's Gemini model, `gemma3:4b`, `qwen3:4b` and the keyword rules on the 150-article gold set (`recorded-2026-12-11.json`), 20 of which are labelled so far. Gemini 60 % topic and 70 % tone accuracy, the rules 25 % and 60 %; valid JSON from every model; the local models invented names in 10–16 % of articles (all dropped by grounding). CI now fails when a score falls more than 2 points below `tests/fixtures/enrich/baseline.json`.
 - `enrich-eval` scores over the articles each analysis answered (an HTTP error is availability, shown in *Answered*), gives 95 % intervals for the accuracies, and a second table needing no labels: valid JSON, invented names and latency over every recorded article.
