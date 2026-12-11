@@ -203,9 +203,9 @@ sources:
     discovery_urls: [https://a2news.com/]
     ownership: private
     owner: "Ulaj family (Gener 2 group), per Media Ownership Monitor Albania"
-    bias: unrated
+    bias: center
     factuality: unrated
-    ratings_note: "Editorial review 2026-11-19 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031). Perspective not rated: GJURMË's public API holds no headline from this outlet (n=0 for every Kosovo and Albania search term, 14 days), because it was not yet collected in production on that day (enabled the same day), so framing and balance cannot be measured; to be re-checked from 2026-12-03, after 14 days of headlines. Owned by the Ulaj family's Gener 2 construction group (Media Ownership Monitor Albania), a large government contractor; no party office of the owners found, so no perspective signal. Factuality not rated: no record found (a 2022 election-commission fine concerned campaign rules, not accuracy). Confidence in ownership: medium. Next review 2027-01. Evidence: docs/RATINGS.md."
+    ratings_note: "Editorial review 2026-12-03 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031), from headlines of 19 Nov to 3 Dec 2026 that name a party or its leader. n=94: Rama and the government in about 37 (official business and PS statements, relayed), Berisha and PD in about 25 (including their harshest charges, attributed), Kurti 8; almost no framing in the outlet's own voice, in either direction. Owned by the Ulaj family's Gener 2 construction group (Media Ownership Monitor Albania), a large government contractor: a business tie, not a party one, so not counted. No signal points one way: center. Factuality not rated: no record found either way. Confidence: low (two weeks). Next review 2027-01. Evidence: docs/RATINGS.md."
     language: sq
     country: AL
     enabled: true
@@ -218,9 +218,9 @@ sources:
     discovery_urls: [https://kosovapress.com/]
     ownership: private
     owner: "Founder and president Skender Krasniqi (shareholders not publicly documented)"
-    bias: unrated
+    bias: center
     factuality: unrated
-    ratings_note: "Editorial review 2026-11-19 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031). Perspective not rated: GJURMË's public API holds no headline from this outlet (n=0 for every Kosovo and Albania search term, 14 days), because it was not yet collected in production on that day (enabled the same day), so framing and balance cannot be measured; to be re-checked from 2026-12-03, after 14 days of headlines. Kosovo news agency founded in January 1999, during the war, and independent since September 2000, member of the European Alliance of News Agencies since 2022. Owner of record not found; no party tie documented. Factuality not rated: no Press Council record could be checked either way. Confidence: low. Next review 2027-01. Evidence: docs/RATINGS.md."
+    ratings_note: "Editorial review 2026-12-03 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031), from headlines of 19 Nov to 3 Dec 2026 that name a party or its leader. n=81: the Kurti government in about 25 (statements, relayed), PDK, LDK, AAK and Prishtina's LDK mayor in about 30 (criticism of the government, attributed); statement-based, no framing in its own voice. Founder and president Skender Krasniqi; shareholders not publicly documented; no party tie found. Center. Factuality not rated: no record found either way. Confidence: low (two weeks). Next review 2027-01. Evidence: docs/RATINGS.md."
     language: sq
     country: XK
     enabled: true
@@ -356,9 +356,9 @@ sources:
     discovery_urls: [https://klankosova.tv/]
     ownership: private
     owner: "KGO Media Investments (holding); press reports name Shkëlqim Devolli"
-    bias: unrated
+    bias: center
     factuality: unrated
-    ratings_note: "Editorial review 2026-11-19 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031). Perspective not rated: GJURMË's public API holds no headline from this outlet (n=0 for every Kosovo and Albania search term, 14 days), because it was not yet collected in production on that day (enabled the same day), so framing and balance cannot be measured; to be re-checked from 2026-12-03, after 14 days of headlines. One possible signal only: a public conflict with the governing Vetëvendosje camp, after the Ministry of Industry suspended its business certificate in June 2023 (the Commercial Court suspended that decision; IFJ, EFJ, ECPMF and ARTICLE 19 condemned it). One signal does not move a rating, and without headlines not even center can be stated. Factuality not rated: no record found. Confidence: low. Next review 2027-01. Evidence: docs/RATINGS.md."
+    ratings_note: "Editorial review 2026-12-03 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031), from headlines of 19 Nov to 3 Dec 2026 that name a party or its leader. n=147: opposition criticism of the Kurti government in about 32 (many from its own debate shows), the government's own statements in about 28; framing in its own voice is rare and runs both ways ('Kurti praises himself even for failures' / 'the protest against Kurti fails, citizens stay away'). One documented signal: the public conflict with the Vetëvendosje government over its business certificate (2023). Balance leans slightly to the opposition but not clearly; one signal does not move the rating: center, to be re-checked in January. Factuality not rated: no record found either way. Confidence: low. Next review 2027-01. Evidence: docs/RATINGS.md."
     language: sq
     country: XK
     enabled: true
@@ -469,9 +469,9 @@ sources:
     feed_url: https://ata.gov.al/feed/
     discovery_urls: [https://ata.gov.al/]
     owner: "Government of Albania (state budget)"
-    bias: unrated
+    bias: center
     factuality: unrated
-    ratings_note: "Editorial review 2026-11-19 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031). Perspective not rated: GJURMË's public API holds no headline from this outlet (n=0 for every Kosovo and Albania search term, 14 days), because it was not yet collected in production on that day (enabled the same day), so framing and balance cannot be measured; to be re-checked from 2026-12-03, after 14 days of headlines. The Albanian government's official news agency, fully state-funded; the State Media Monitor profile calls it an official government news service. That is one signal (closeness to the governing PS), which alone does not move a rating. Factuality not rated: no record found. Confidence in ownership: high. Next review 2027-01. Evidence: docs/RATINGS.md."
+    ratings_note: "Editorial review 2026-12-03 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031), from headlines of 19 Nov to 3 Dec 2026 that name a party or its leader. n=86: Rama in about 55, mostly the prime minister's official business plus a few PS assembly messages; Berisha in about 20, including his harshest charges ('the budget, the biggest theft in the country's history'), relayed; no framing in its own voice, and both camps appear on the same events (budget, 28 November, the opposition protest). One signal: it is the government's own news agency, fully state-funded. The prime minister's volume reflects official business; one signal does not move the rating: center, to be re-checked in January. Factuality not rated: no record found either way. Confidence: low. Next review 2027-01. Evidence: docs/RATINGS.md."
     language: sq
     country: AL
     enabled: true
@@ -509,7 +509,7 @@ sources:
     owner: "Media Union LLC, wholly owned by Union Group (Leka family), per Media Ownership Monitor Albania"
     bias: unrated
     factuality: unrated
-    ratings_note: "Editorial review 2026-11-19 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031). Perspective not rated: GJURMË's public API holds no headline from this outlet (n=0 for every Kosovo and Albania search term, 14 days), because it was not yet collected in production on that day (enabled the same day), so framing and balance cannot be measured; to be re-checked from 2026-12-03, after 14 days of headlines. Albania's business and economy weekly since 2000; no party tie of the owners found, so no perspective signal. Factuality not rated: no record found. Confidence in ownership: medium. Next review 2027-01. Evidence: docs/RATINGS.md."
+    ratings_note: "Editorial review 2026-12-03 (AI-assisted, commissioned by the operator; method of docs/RATINGS.md, ADR-031), from headlines of 19 Nov to 3 Dec 2026 that name a party or its leader. n=3: a business and economy weekly with almost no party politics in its headlines; too few to rate perspective, so it stays unrated. No party tie of the owners found. Factuality not rated: no record found either way. Next review 2027-01. Evidence: docs/RATINGS.md."
     language: sq
     country: AL
     enabled: false

@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (ratings, 2026-12-03)
+- **Four new outlets rated center.** A2 CNN, KosovaPress, Klan Kosova and ATA are rated center with low confidence, from 14 days of headlines (19 Nov – 3 Dec, n = 94, 81, 147 and 86). Each relays both camps, with almost no framing in its own voice. Klan Kosova and ATA each have one documented signal: Klan Kosova's 2023 conflict with the Vetëvendosje government, and ATA's state ownership. One signal does not move a rating (ADR-031). Monitor stays unrated: 3 political headlines. Factuality stays unrated for all five. Evidence: docs/RATINGS.md.
+
 ### Security (images, 2026-12-11)
 - **The web image's scan failed on the default branch again**: a new HIGH CVE in the Caddy binary's `github.com/klauspost/compress` v1.18.7 (CVE-2026-116591, zstd), fixed in 1.20.2, so no image was published for the server path (the Vercel deploy is not affected). The Caddy build now pins 1.20.2 (ADR-017). Checked by building the same Caddy v2.11.4 with Go 1.27.5 and scanning it with Trivy 0.70.0 (HIGH/CRITICAL, fixed only): the old pin reproduces the finding, the new one scans clean.
 
