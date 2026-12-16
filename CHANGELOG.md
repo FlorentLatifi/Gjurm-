@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (sources, 2026-12-16)
+- **Indeksonline is disabled** (`enabled: false`), so the public status is `ok` again. Its feed has answered the free pipeline on GitHub's runners with HTTP 403 since 2026-12-14 12:31 UTC; it was auto-disabled after 26 failures in a row, and the *Source validation* run of this change got 403 too, with no other feed found. Not circumvented. 21 outlets are enabled. When the weekly validation shows the feed `ok`, set `enabled: true`.
+
 ### Security (images, 2026-12-16)
 - **The web image's scan failed again on the default branch** (after #104, which it does not concern): two new HIGH CVEs in the Caddy binary's `golang.org/x/net` v0.62.0 (CVE-2026-97044, Unicode hostname conversion; CVE-2026-97047, HTTP trailers), fixed in 0.64.0, which needs `x/crypto` 0.60.0 and `x/text` 0.44.0. The Caddy build pins all three (ADR-017). Checked by building Caddy v2.11.4 that way with Go 1.27.5 and scanning it with Trivy 0.70.0 (HIGH/CRITICAL, fixed only): clean. The Vercel deploy is not affected.
 
