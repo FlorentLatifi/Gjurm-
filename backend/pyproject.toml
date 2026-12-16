@@ -22,8 +22,15 @@ dependencies = [
     "tzdata>=2026.1",
 ]
 
+[project.optional-dependencies]
+# The read-only MCP server (gjurme-mcp): only for people who connect it to an AI client. Not in
+# the API, the pipeline, the Docker images or the Vercel function (uv sync/export --no-dev
+# installs no extras).
+mcp = ["mcp>=2.3,<3"]
+
 [project.scripts]
 gjurme = "gjurme.cli:app"
+gjurme-mcp = "gjurme.mcp_server:main"
 
 [dependency-groups]
 dev = [
