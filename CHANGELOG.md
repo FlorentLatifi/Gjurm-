@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added (MCP server, 2026-12-16)
+- **`gjurme-mcp`: GJURMË as a read-only MCP server** for Claude Code and other AI clients (README, "Ask GJURMË from Claude"). Tools `search_stories`, `get_story` (headlines grouped by the outlet's country, with perspective, factuality, ownership, tone, who reported first and the links), `get_blindspots` and `get_outlet_profile`. Stdio only; it reads the public API through the CDN (`GJURME_API_URL`) and holds no credentials, so it never wakes the database for what the CDN holds. The official MCP Python SDK (`mcp` 2.3, MIT) is an optional extra, `gjurme[mcp]`: the API, the pipeline, the images and the Vercel function do not install it. `claude mcp add gjurme -- uvx --from "gjurme[mcp] @ git+…#subdirectory=backend" gjurme-mcp` connects it without a clone. CI installs the extra for its tests (the tools against a stand-in API, the official client in-process, and the server started over stdio as Claude Code starts it) and `pip-audit` now audits every extra.
+
 ### Changed (ratings, 2026-12-03)
 - **Four new outlets rated center.** A2 CNN, KosovaPress, Klan Kosova and ATA are rated center with low confidence, from 14 days of headlines (19 Nov – 3 Dec, n = 94, 81, 147 and 86). Each relays both camps, with almost no framing in its own voice. Klan Kosova and ATA each have one documented signal: Klan Kosova's 2023 conflict with the Vetëvendosje government, and ATA's state ownership. One signal does not move a rating (ADR-031). Monitor stays unrated: 3 political headlines. Factuality stays unrated for all five. Evidence: docs/RATINGS.md.
 
