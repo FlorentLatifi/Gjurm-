@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security (images, 2026-12-16)
+- **The web image's scan failed again on the default branch** (after #104, which it does not concern): two new HIGH CVEs in the Caddy binary's `golang.org/x/net` v0.62.0 (CVE-2026-97044, Unicode hostname conversion; CVE-2026-97047, HTTP trailers), fixed in 0.64.0, which needs `x/crypto` 0.60.0 and `x/text` 0.44.0. The Caddy build pins all three (ADR-017). Checked by building Caddy v2.11.4 that way with Go 1.27.5 and scanning it with Trivy 0.70.0 (HIGH/CRITICAL, fixed only): clean. The Vercel deploy is not affected.
+
 ### Added (MCP server, 2026-12-16)
 - **`gjurme-mcp`: GJURMË as a read-only MCP server** for Claude Code and other AI clients (README, "Ask GJURMË from Claude"). Tools `search_stories`, `get_story` (headlines grouped by the outlet's country, with perspective, factuality, ownership, tone, who reported first and the links), `get_blindspots` and `get_outlet_profile`. Stdio only; it reads the public API through the CDN (`GJURME_API_URL`) and holds no credentials, so it never wakes the database for what the CDN holds. The official MCP Python SDK (`mcp` 2.3, MIT) is an optional extra, `gjurme[mcp]`: the API, the pipeline, the images and the Vercel function do not install it. `claude mcp add gjurme -- uvx --from "gjurme[mcp] @ git+…#subdirectory=backend" gjurme-mcp` connects it without a clone. CI installs the extra for its tests (the tools against a stand-in API, the official client in-process, and the server started over stdio as Claude Code starts it) and `pip-audit` now audits every extra.
 
