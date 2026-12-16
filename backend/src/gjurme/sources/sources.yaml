@@ -290,13 +290,13 @@ sources:
     discovery_urls: [https://indeksonline.net/]
     language: sq
     country: XK
-    enabled: true
+    enabled: false
     ownership: private
     owner: "Faton Shoshi"
     bias: center
     factuality: mixed
     ratings_note: "Editorial review 2026-10-25 (AI-assisted, commissioned by the operator). Sampled headlines (21–25 Oct 2026, n=14) are neutral and cover both camps. Factuality mixed: the most complained-about outlet at the Kosovo Press Council in 2020–21, with 18 of 30 complaints upheld (Çohu monitoring), mostly on privacy and truthful reporting. Owner per Media Ownership Monitor. Confidence: low (perspective), medium (factuality). Next review 2027-01. Evidence: docs/RATINGS.md."
-    notes: "Verified 2026-10-21 — 11 items, title/link/date 100%. Kosovo news portal."
+    notes: "Verified 2026-10-21 — 11 items, title/link/date 100%. Kosovo news portal. Disabled 2026-12-16: HTTP 403 to the free pipeline on GitHub's runners since 2026-12-14 12:31 UTC (last success), auto-disabled after 26 failures in a row. The Source validation run from GitHub's runners (2026-12-16) got HTTP 403 from /feed/ and found no other feed. Not circumvented (no other User-Agent, no proxy). When the weekly validation shows the feed ok, set enabled: true."
 
   - slug: lajmi-net
     name: Lajmi.net

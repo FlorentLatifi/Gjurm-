@@ -36,7 +36,7 @@ Kosovo's and Albania's largest outlets that were missing, checked by [Source val
 |---|---|---|---|---|
 | Zëri | XK | `https://zeri.info/rss/` | **enabled** | `/feed/` is 404; autodiscovery found `/rss/` (10 items); fields 100% |
 | Dukagjini | XK | `https://dukagjini.com/feed/` | **enabled** | 10 items; fields 100% (both runs) |
-| Indeksonline | XK | `https://indeksonline.net/feed/` | **enabled** | 11 items; fields 100% (both runs) |
+| Indeksonline | XK | `https://indeksonline.net/feed/` | **disabled** (2026-12-16) | 11 items; fields 100% (both runs). HTTP 403 to GitHub's runners since 2026-12-14. Not circumvented. |
 | Lajmi.net | XK | `https://lajmi.net/feed/` | **enabled** | 10 items; fields 100% (both runs) |
 | Sinjali | XK | `https://sinjali.com/feed/` | **enabled** | 10 items; fields 100% (both runs) |
 | Hibrid.info | XK | `https://hibrid.info/feed/` | **enabled** | 10 items; fields 100% (both runs); fact-checking |
@@ -49,7 +49,7 @@ Kosovo's and Albania's largest outlets that were missing, checked by [Source val
 | Klan Kosova | XK | — | excluded | `/feed/` answers with a page that is not a feed; nothing at the usual paths |
 | Monitor | AL | `https://monitor.al/feed/` | **disabled** (2026-12-10) | `robots.txt` disallowed `/feed/` on `www.monitor.al` (2026-10-21), so `/rss` was read from 2026-11-18. In December the site moved to `monitor.al` and every automated request gets a Cloudflare challenge (HTTP 403), from GitHub's runners too. Not circumvented. |
 
-22 sources are enabled (2026-12-10): 14 Kosovo-based, 7 Albanian, 1 North Macedonian. Gazeta Express and Monitor are disabled: both answer automated requests with HTTP 403. The live pipeline of run #36 (19 sources then) stored 230 articles from them, and its largest story brought together 8 outlets. Top Channel, A2 CNN, TV Klan and Report TV still have no usable feed; if one of them publishes a feed, or allows GitHub's runners, the weekly validation shows it.
+21 sources are enabled (2026-12-16): 13 Kosovo-based, 7 Albanian, 1 North Macedonian. Gazeta Express, Monitor and Indeksonline are disabled: all three answer automated requests with HTTP 403. The live pipeline of run #36 (19 sources then) stored 230 articles from them, and its largest story brought together 8 outlets. Top Channel, A2 CNN, TV Klan and Report TV still have no usable feed; if one of them publishes a feed, or allows GitHub's runners, the weekly validation shows it.
 
 **Occasional 403s.** A source can answer 403 to one weekly check and 200 to the next: Gazeta Express did on 2026-09-28, Kallxo on 2026-10-05. That points to the publisher's protection reacting to GitHub's shared runner addresses rather than to a dead feed, so a single 403 does not disable a source. The server polls from its own address, and 20 consecutive failures there disable a source automatically. Without a server (ADR-027) the pipeline itself runs on GitHub's runners, so such a block is not occasional any more: in November 2026 Gazeta Express answered 403 for days, to the pipeline and to the validation alike, and was set to `enabled: false` (no probes every 6 hours, no `source_freshness_6h` warning); it answered again on 2026-11-18, and from 2026-12-02 did not (48 failures in a row), as Monitor did not from 2026-12-08: both `enabled: false` on 2026-12-10. When the weekly validation shows a feed `ok` again, set `enabled: true`.
 
