@@ -34,9 +34,12 @@ USER_AGENT = "gjurme-mcp/1.0 (+https://github.com/FlorentLatifi/Gjurm-)"
 
 INSTRUCTIONS = """GJURMË groups Albanian-language news from Kosovo (XK), Albania (AL) and North \
 Macedonia (MK) into stories: the articles of different outlets that report the same event. \
-To answer how outlets covered something, call search_stories with a few words of the event \
-(Albanian works best, e.g. "Kurti", "buxheti", "zgjedhjet"), then get_story with a story id: \
-its headlines are grouped by the outlet's country, with each outlet's perspective rating. \
+To answer how outlets covered something, call search_stories, then get_story with a story \
+id: its headlines are grouped by the outlet's country, with each outlet's perspective rating. \
+search_stories matches its query as one phrase inside the headlines (case and diacritics \
+ignored), so use one distinctive word as Albanian headlines spell it, or its stem for \
+inflected names ("Kurt" finds Kurti, Kurtin, Kurtit; "Bruksel" finds Brukseli, Brukselit); \
+try another word if nothing comes back. \
 Ratings are editorial (see get_outlet_profile for their basis); topics, tone and names are \
 machine-generated and can be wrong. Quote headlines as headlines and link the originals."""
 
@@ -289,7 +292,13 @@ def build_server(api: PublicAPI | None = None) -> MCPServer[Any]:
 
     @server.tool(name="search_stories", title="Search stories", annotations=read_only)
     def search_stories_tool(
-        query: Annotated[str, Field(description="Words of the event, e.g. 'Kurti' or 'buxheti'")],
+        query: Annotated[
+            str,
+            Field(
+                description="One word or phrase as headlines spell it, matched inside the "
+                "headline (case and diacritics ignored), e.g. 'Rama', 'buxhet', 'Bruksel'"
+            ),
+        ],
         days: Annotated[int, Field(ge=1, le=90, description="Look back this many days")] = 7,
         country: Annotated[
             Literal["XK", "AL", "MK"] | None,
