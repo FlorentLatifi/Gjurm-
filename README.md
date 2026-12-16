@@ -51,6 +51,28 @@ docker compose --profile demo up --build
 
 This builds the images, migrates the database, seeds 45 days of **fictional** demo news (clearly labelled in the UI) — including events several fictional outlets cover with differently worded headlines, and fictional outlet ratings — through the real pipeline with the zero-cost heuristic enricher, and serves the site. For the live pipeline against real feeds, copy `.env.example` to `.env` and run `docker compose up --build`. The heuristic enricher is the default; set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` for Claude, or `LLM_PROVIDER=openai_compatible` for a free local or hosted model.
 
+## Ask GJURMË from Claude (MCP)
+
+GJURMË is also a read-only [MCP](https://modelcontextprotocol.io) server, so an AI client such as Claude Code can answer from its data how the outlets covered a story. Four tools: `search_stories`, `get_story` (every outlet's headline, grouped by the outlet's country, with its perspective rating), `get_blindspots` and `get_outlet_profile`. The server reads only the public API through the site's CDN, holds no database credentials, and cannot see anything a reader cannot ([`mcp_server.py`](backend/src/gjurme/mcp_server.py)).
+
+Connect it without cloning anything (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+claude mcp add gjurme -- uvx --from "gjurme[mcp] @ git+https://github.com/FlorentLatifi/Gjurm-.git#subdirectory=backend" gjurme-mcp
+```
+
+`claude mcp list` should then show `gjurme: … ✓ Connected`. In another client, run the same `uvx` command over stdio; `GJURME_API_URL` points it at another instance (default `https://gjurm.vercel.app`). From a checkout: `cd backend && uv sync --extra mcp && uv run gjurme-mcp`.
+
+**An example**, with the tools' real answers of 16 Dec 2026:
+
+> **You:** Si e mbuluan mediat e Kosovës dhe të Shqipërisë lajmin për Ramën në Bruksel këtë javë?
+>
+> *Claude calls* `search_stories(query="Bruksel", days=7, min_outlets=4)` → 11 stories; the most covered, story 44099, *"Rama në Bruksel, Shqipëria mbyll negociatat për dy kapituj të tjerë me BE-në"*: 14 outlets, 8 from Kosovo and 6 from Albania. *Then* `get_story(story_id=44099)` → 54 headlines grouped by country.
+>
+> **Claude:** Të dyja vendet e raportuan, por ndryshe. **Në Shqipëri** e nisi A2 CNN në 06:13 (*"Sot konferenca e 11-të ndërqeveritare Shqipëri-BE…"*), dhe 6 media botuan 41 artikuj gjatë ditës: agjencia shtetërore ATA (center) dhe transmetuesi publik RTSH (lean left) ndoqën çdo deklaratë të Ramës, Marta Kos-it dhe Hoxhës; BalkanWeb (lean right) e Euronews Albania (lean left) i dhanë të njëjtat fakte; i vetmi kënd kritik ishte i Reporter.al: *"Rama mbron në Bruksel zgjerimin e hetimit për protestat te media dhe shoqëria civile"*. **Në Kosovë** lajmi erdhi një orë më vonë (Telegrafi, 07:14) dhe 8 media, të gjitha të vlerësuara center, botuan 13 artikuj, kryesisht mbylljen e dy kapitujve dhe citatin e Ramës *"Do ta marrim Evropën"*; asnjë s'e mori pyetjen e hetimit. Toni: kryesisht neutral (40 nga 54), 13 pozitivë, 1 negativ. Faqja: https://gjurm.vercel.app/stories/44099
+>
+> *(Perspektiva është vlerësim editorial i medies, jo i artikullit; toni dhe emrat janë të gjeneruar nga makina.)*
+
 ## Development
 
 ```bash
@@ -73,7 +95,7 @@ Useful commands: `gjurme sources validate`, `gjurme run --stages ingest,process`
 ## Repository layout
 
 ```
-backend/    gjurme package (ingestion, enrichment, stories, analytics, api, pipeline), tests, migrations
+backend/    gjurme package (ingestion, enrichment, stories, analytics, api, pipeline, MCP server), tests, migrations
 frontend/   React site (stories, blindspot, dashboard), Vitest + Playwright tests, Caddy config
 api/        the API as a Vercel function (free hosting without a server; vercel.json routes it)
 deploy/     production compose, deploy/rollback script, backups, server bootstrap
