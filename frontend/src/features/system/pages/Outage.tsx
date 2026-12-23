@@ -1,7 +1,6 @@
 import { useTitle } from "@/shared/hooks/useTitle";
 import { t } from "@/shared/i18n";
 
-import type { useStatus } from "../api";
 import "./outage.css";
 
 /** The hour in Albania, e.g. 16:41; written the same in both languages. */
@@ -12,16 +11,12 @@ const hour = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
  * It says whose fault it is, what the reader has to do (nothing) and when the page last tried.
  * Its own chunk (app/router): nobody downloads it while all is well.
  */
-export default function OutagePage({ status, onRetry }: {
-  /** The page's own reading of the status: a second one would ask the API again. */
-  status: ReturnType<typeof useStatus>;
+export default function OutagePage({ triedAt, asking, onRetry }: {
+  /** When the page last asked and got no news; 0: not since it was opened. */
+  triedAt: number;
+  asking: boolean;
   onRetry: () => void;
 }) {
-  const { isFetching: asking, errorUpdatedAt: triedAt, refetch } = status;
-  const ask = () => {
-    void refetch();
-    onRetry();
-  };
   useTitle(t("The news cannot be shown right now"));
   return (
     <section className="outage" aria-labelledby="outage-title">
@@ -42,7 +37,7 @@ export default function OutagePage({ status, onRetry }: {
       </div>
       <p className="outage__foot">
         {/* not `disabled`: that would drop the keyboard focus */}
-        <button type="button" className="btn" aria-disabled={asking} onClick={() => !asking && ask()}>
+        <button type="button" className="btn" aria-disabled={asking} onClick={() => !asking && onRetry()}>
           {asking ? t("Asking…") : t("Ask now")}
         </button>
         {triedAt > 0 && <span>{t("Last tried at {time}", { time: hour.format(triedAt) })}</span>}

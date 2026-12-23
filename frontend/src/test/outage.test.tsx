@@ -10,6 +10,12 @@ import { isStale, noticeFor } from "@/features/system";
 import { ApiError } from "@/shared/api/client";
 import type { PublicStatus } from "@/shared/api/types";
 
+// The notice is a chunk of its own: as on a phone, it arrives after the last answer (once per file).
+vi.mock("@/features/system/pages/Outage", async (original) => {
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  return original();
+});
+
 const TITLE = "The news cannot be shown right now";
 const EMPTY_FEED = "No story was covered by two or more outlets in this period yet. Try a longer period.";
 
@@ -39,6 +45,8 @@ describe("while the database is down", () => {
     asked.length = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       asked.push(String(input));
+      // the status is asked last, and answered last
+      if (String(input).includes("/status")) await new Promise((resolve) => setTimeout(resolve, 30));
       return api(String(input));
     }));
   });
@@ -56,6 +64,13 @@ describe("while the database is down", () => {
     );
     return client;
   }
+
+  // first in the file: only here is the notice's code still on its way
+  it("offers to ask again also when the notice's code arrives after the last answer", async () => {
+    api = down;
+    open("/");
+    expect(await screen.findByRole("button", { name: "Ask now" })).toHaveAttribute("aria-disabled", "false");
+  });
 
   it.each(["/", "/stories/7", "/sources", "/articles", "/status"])("explains it once on %s, and asks each question once", async (path) => {
     api = down;
