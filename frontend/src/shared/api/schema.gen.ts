@@ -796,6 +796,11 @@ export interface components {
              * @description perspective: the side that barely covered it (left/right); region: the country whose outlets did not cover it
              */
             missing: string;
+            /**
+             * Followed
+             * @description How many outlets of that side or country the site followed at the time: what the claim rests on
+             */
+            followed: number;
         };
         /** Blindspots */
         Blindspots: {
@@ -809,6 +814,13 @@ export interface components {
              * @description The same description in Albanian
              */
             method_sq: string;
+            /** @description How many outlets the site follows, by perspective group */
+            followed: components["schemas"]["BiasCoverage"];
+            /**
+             * Min Followed
+             * @description A side or a country with fewer followed outlets is never called a blindspot
+             */
+            min_followed: number;
             /** Items */
             items: components["schemas"]["StorySummary"][];
         };
@@ -1655,6 +1667,8 @@ export interface components {
             sources: components["schemas"]["StorySource"][];
             /** Blindspots */
             blindspots: components["schemas"]["Blindspot"][];
+            /** @description How many outlets the site followed when the story began, by perspective group: a side with few of them says little by its absence */
+            followed: components["schemas"]["BiasCoverage"];
             /** Articles */
             articles: components["schemas"]["StoryArticle"][];
             /** Entities */

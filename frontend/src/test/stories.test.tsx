@@ -11,7 +11,7 @@ import { outletSizes } from "@/features/stories/photoSizes";
 import { StoryCard, StoryRow } from "@/features/stories/StoryCard";
 import { StoryCoverage } from "@/features/stories/StoryCoverage";
 import type { Coverage, SourceStat, StorySummary } from "@/shared/api/types";
-import { availableLenses, biasGroup, blindspotLabel, type Lens, LENSES, noneRated, segments } from "@/shared/model/ratings";
+import { availableLenses, biasGroup, blindspotLabel, blindspotLens, type Lens, LENSES, segments } from "@/shared/model/ratings";
 import { useLens } from "@/features/stories/useLens";
 import type { Filters } from "@/shared/hooks/useFilters";
 import { usePreferences } from "@/stores/preferences";
@@ -62,7 +62,7 @@ const story: StorySummary = {
     { slug: "koha", name: "KOHA", bias: "center", country: "XK" },
     { slug: "majtas", name: "Majtas Lajme", bias: "lean_left", country: "XK" },
   ],
-  blindspots: [{ kind: "region", missing: "AL" }],
+  blindspots: [{ kind: "region", missing: "AL", followed: 7 }],
 };
 
 beforeEach(() => {
@@ -86,12 +86,14 @@ describe("coverage segments", () => {
     expect(parts.find((p) => p.key === "other")?.value).toBe(1);
   });
 
-  it("knows when nothing is rated", () => {
-    expect(noneRated([coverage({ bias: { left: 0, center: 0, right: 0, unrated: 4 } })])).toBe(true);
-    expect(noneRated([coverage()])).toBe(false);
+  it("says how many outlets a blindspot rests on, and shows it in the split it is about", () => {
+    const left = { kind: "perspective", missing: "left", followed: 3 } as const;
+    const albania = { kind: "region", missing: "AL", followed: 7 } as const;
+    expect(blindspotLabel(left)).toBe("Blindspot: few of the 3 left-leaning outlets we follow covered this");
+    expect(blindspotLabel(albania)).toBe("Blindspot: none of the 7 outlets we follow in Albania covered this");
+    expect(blindspotLens([albania])).toBe("region");
+    expect(blindspotLens([left, albania])).toBe("perspective");
     expect(biasGroup("lean_right")).toBe("right");
-    expect(blindspotLabel({ kind: "perspective", missing: "left" })).toMatch(/few left-leaning/);
-    expect(blindspotLabel({ kind: "region", missing: "AL" })).toMatch(/from Albania/);
   });
 });
 
@@ -118,7 +120,7 @@ describe("StoryCard", () => {
     expect(screen.getByRole("link", { name: story.title })).toHaveAttribute("href", "/stories/7");
     expect(screen.getByText("4 outlets")).toBeInTheDocument();
     expect(screen.getByText(/First: KOHA/)).toBeInTheDocument();
-    expect(screen.getByText("Blindspot: no outlet from Albania covered this")).toBeInTheDocument();
+    expect(screen.getByText("Blindspot: none of the 7 outlets we follow in Albania covered this")).toBeInTheDocument();
     expect(screen.getByText("Parliament passed the 2027 budget.")).toBeInTheDocument();
   });
 

@@ -232,6 +232,8 @@ export interface Blindspot {
   kind: "perspective" | "region";
   /** perspective: "left" | "right" (the side that barely covered it); region: a country code. */
   missing: string;
+  /** How many outlets of that side or country the site followed then: what the claim rests on. */
+  followed: number;
 }
 
 export interface StorySummary {
@@ -285,6 +287,8 @@ export interface StoryArticle {
 }
 
 export interface StoryDetail extends StorySummary {
+  /** The outlets the site followed when the story began, by perspective group. */
+  followed: Record<BiasGroup, number>;
   articles: StoryArticle[];
   entities: (EntityRef & { articles: number })[];
   topics: { slug: string; name_en: string; name_sq: string; articles: number }[];
@@ -294,6 +298,10 @@ export interface StoryDetail extends StorySummary {
 export interface Blindspots {
   method: string;
   method_sq: string;
+  /** The outlets the site follows, by perspective group. */
+  followed: Record<BiasGroup, number>;
+  /** A side or a country with fewer followed outlets is never called a blindspot. */
+  min_followed: number;
   items: StorySummary[];
 }
 

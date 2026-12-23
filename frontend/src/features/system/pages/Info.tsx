@@ -107,7 +107,9 @@ function AboutEn({ topics, status }: AboutProps) {
           shown for a story is the one whose wording is closest to all the others.</li>
         <li><strong>Blindspot</strong>: at least 3 rated outlets covered a story, 60% or more of them
           from one side and at most 15% from the other — or the story is about a country (named in
-          at least half of its analysed articles) whose own outlets did not report it.</li>
+          at least half of its analysed articles) whose own outlets did not report it. Both need at
+          least 3 followed outlets on the side, or in the country, that missed the story: with fewer,
+          one outlet’s choice would pass for a whole side’s.</li>
         <li><strong>Reported first</strong> is the outlet with the earliest publication time among a
           story’s articles, as stated by the feeds. A feed without usable times gives only when an
           article was first seen: when another outlet’s report has such a time within 30 minutes

@@ -30,7 +30,7 @@ STORY = {
     "first_source_name": "KOHA",
     "coverage": {"region": {"XK": 2, "AL": 1}, "bias": {"left": 0, "center": 3, "right": 0}},
     "tone": {"negative": 0, "neutral": 3, "positive": 0},
-    "blindspots": [{"kind": "region", "missing": "MK"}],
+    "blindspots": [{"kind": "region", "missing": "MK", "followed": 4}],
     "articles": [
         {"title": "Buxheti kalon", "source_name": "Top Albania", "source_country": "AL",
          "source_bias": "lean_left", "published_at": "2026-12-15T11:00:00Z", "url": "https://a.al/1",
@@ -75,7 +75,7 @@ def test_search_sends_the_query_and_shapes_each_story() -> None:
     assert s["story_id"] == 7 and s["outlets_by_country"] == {"XK": 2, "AL": 1}
     assert s["story_page"] == "https://site.example/stories/7"
     assert s["summary"].endswith("(machine summary of 3 outlets' reports)")
-    assert s["blindspots"] == ["no outlet based in North Macedonia covered it"]
+    assert s["blindspots"] == ["none of the 4 followed outlets in North Macedonia covered it"]
     assert seen[0].headers["user-agent"].startswith("gjurme-mcp/")
 
 
