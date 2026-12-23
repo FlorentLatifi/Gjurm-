@@ -32,6 +32,7 @@ deploy/.env
 
 # Runtime data
 backups/
+backend/.cluster-cache/
 *.dump
 *.log
 

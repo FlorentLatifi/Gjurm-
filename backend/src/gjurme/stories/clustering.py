@@ -50,6 +50,7 @@ from sqlalchemy.orm import Session
 
 from gjurme.config import Settings
 from gjurme.db.models import Article, Entity, Story
+from gjurme.stories.row_cache import CHUNK_SECONDS, Chunk, LoadedRow, RowCache
 from gjurme.stories.similarity import (
     BROAD_PLACES,
     EXCERPT_MAX_WORDS,
@@ -182,28 +183,67 @@ class _Row:
     doc: Doc
 
 
-# Only the excerpt's first words count (EXCERPT_MAX_WORDS), so only those leave the database: every
-# run reloads four days of articles, and on a free tier the transfer is metered. The margin
-# covers the punctuation that splits as a word here but is not one for ``tokens``.
+# Only the excerpt's first words count (EXCERPT_MAX_WORDS), so only those leave the database. The
+# margin covers the punctuation that splits as a word here but is not one for ``tokens``. A chunk
+# whose digest is already known comes back as one row without an article (row_cache.py): the
+# transfer is metered on a free tier, and every run needs the same days again.
 _LOAD_SQL = text("""
-    SELECT a.id, a.title, a.published_at, a.story_id, a.duplicate_of_id,
-           array_to_string(
-               (regexp_split_to_array(a.excerpt, '\\s+'))[1:(:excerpt_words)], ' '
-           ) AS excerpt,
-           coalesce(array_agg(e.name) FILTER (WHERE e.type = 'person'), '{}') AS people,
-           coalesce(array_agg(e.name) FILTER (WHERE e.type = 'location'), '{}') AS places,
-           coalesce(array_agg(e.name) FILTER (WHERE e.type = 'organization'), '{}') AS orgs
-    FROM core.articles a
-    LEFT JOIN core.article_entities ae ON ae.article_id = a.id
-    LEFT JOIN core.entities e ON e.id = ae.entity_id
-    WHERE a.published_at BETWEEN :start AND :end
-    GROUP BY a.id
-    ORDER BY a.published_at, a.id
+    WITH docs AS MATERIALIZED (
+      SELECT floor(extract(epoch FROM a.published_at) / :chunk_seconds)::bigint AS chunk,
+             a.id, a.title, a.published_at, a.story_id, a.duplicate_of_id,
+             array_to_string(
+                 (regexp_split_to_array(a.excerpt, '\\s+'))[1:(:excerpt_words)], ' '
+             ) AS excerpt,
+             coalesce(array_agg(e.name ORDER BY e.name) FILTER (WHERE e.type = 'person'), '{}')
+               AS people,
+             coalesce(array_agg(e.name ORDER BY e.name) FILTER (WHERE e.type = 'location'), '{}')
+               AS places,
+             coalesce(array_agg(e.name ORDER BY e.name) FILTER (WHERE e.type = 'organization'),
+                      '{}') AS orgs
+      FROM core.articles a
+      LEFT JOIN core.article_entities ae ON ae.article_id = a.id
+      LEFT JOIN core.entities e ON e.id = ae.entity_id
+      WHERE a.published_at BETWEEN :start AND :end
+      GROUP BY a.id
+    ), chunks AS (
+      SELECT chunk, left(md5(string_agg(docs::text, E'\n' ORDER BY id)), 16) AS digest
+      FROM docs GROUP BY chunk
+    )
+    SELECT c.chunk, c.digest, d.id, d.title, d.published_at, d.story_id, d.duplicate_of_id,
+           d.excerpt, d.people, d.places, d.orgs
+    FROM chunks c
+    LEFT JOIN unnest(CAST(:known_chunks AS bigint[]), CAST(:known_digests AS text[]))
+      AS known (chunk, digest) ON known.chunk = c.chunk AND known.digest = c.digest
+    LEFT JOIN docs d ON d.chunk = c.chunk AND known.chunk IS NULL
 """)
 
 
-def _load(session: Session, start: datetime, end: datetime) -> list[_Row]:
-    """Articles published in [start, end] as clustering documents (guard names resolved)."""
+def _load(
+    session: Session, start: datetime, end: datetime, cache: RowCache | None = None
+) -> list[_Row]:
+    """Articles published in [start, end] as clustering documents (guard names resolved).
+    ``cache`` holds this load's rows afterwards, and spares the download of those it had."""
+    cache = cache if cache is not None else RowCache()
+    window: dict[int, Chunk] = {}
+    for r in session.execute(
+        _LOAD_SQL,
+        {
+            "start": start,
+            "end": end,
+            "excerpt_words": EXCERPT_MAX_WORDS + 20,
+            "chunk_seconds": CHUNK_SECONDS,
+            "known_chunks": list(cache.chunks),
+            "known_digests": [c.digest for c in cache.chunks.values()],
+        },
+    ):
+        if r.id is None:
+            window[r.chunk] = cache.chunks[r.chunk]
+        else:
+            window.setdefault(r.chunk, Chunk(r.digest, [])).rows.append(LoadedRow(*r[2:]))
+    cache.chunks = window
+    loaded = sorted(
+        (r for c in window.values() for r in c.rows), key=lambda r: (r.published_at, r.id)
+    )
     rows = [
         _Row(
             r.id,
@@ -212,9 +252,7 @@ def _load(session: Session, start: datetime, end: datetime) -> list[_Row]:
             r.duplicate_of_id,
             Doc(r.id, r.title, r.excerpt, r.people, r.places, r.orgs),
         )
-        for r in session.execute(
-            _LOAD_SQL, {"start": start, "end": end, "excerpt_words": EXCERPT_MAX_WORDS + 20}
-        )
+        for r in loaded
     ]
     docs = [r.doc for r in rows]
     unanalysed = any(not d.has_entities for d in docs)
@@ -228,13 +266,37 @@ def _known_places(session: Session) -> frozenset[str]:
     return name_stems(names) - BROAD_PLACES
 
 
-def _story_spans(session: Session, ids: set[int]) -> dict[int, tuple[datetime, datetime]]:
-    if not ids:
-        return {}
-    rows = session.execute(
-        select(Story.id, Story.first_published_at, Story.last_published_at).where(Story.id.in_(ids))
-    ).all()
-    return {r.id: (r.first_published_at, r.last_published_at) for r in rows}
+_SPANS_SQL = text("""
+    SELECT st.id, st.first_published_at, st.last_published_at
+    FROM unnest(CAST(:ids AS bigint[]), CAST(:firsts AS timestamptz[]),
+                CAST(:lasts AS timestamptz[])) AS loaded (id, first_at, last_at)
+    JOIN core.stories st ON st.id = loaded.id
+    WHERE (st.first_published_at, st.last_published_at)
+          IS DISTINCT FROM (loaded.first_at, loaded.last_at)
+""")
+
+
+def _story_spans(session: Session, rows: Sequence[_Row]) -> dict[int, tuple[datetime, datetime]]:
+    """The stored first and last publication time of the rows' stories. Nearly every story lies
+    whole inside the loaded days, so the database sends only the spans that differ from what
+    the rows say."""
+    spans: dict[int, tuple[datetime, datetime]] = {}
+    for r in rows:  # in publication order
+        if r.story_id is not None:
+            first, _ = spans.get(r.story_id, (r.published_at, r.published_at))
+            spans[r.story_id] = (first, r.published_at)
+    if spans:
+        ids = list(spans)
+        for st in session.execute(
+            _SPANS_SQL,
+            {
+                "ids": ids,
+                "firsts": [spans[i][0] for i in ids],
+                "lasts": [spans[i][1] for i in ids],
+            },
+        ):
+            spans[st.id] = (st.first_published_at, st.last_published_at)
+    return spans
 
 
 def cluster_pending(
@@ -252,6 +314,7 @@ def cluster_pending(
     so a backlog never holds the pipeline past its time limit and is cleared run by run.
     """
     stats = ClusterStats()
+    cache = RowCache(settings.cluster_cache_path)
     limit_seconds = settings.cluster_max_seconds if max_seconds is None else max_seconds
     deadline = time.monotonic() + limit_seconds if limit_seconds else None
     tz = ZoneInfo(settings.timezone)
@@ -280,16 +343,13 @@ def cluster_pending(
             pending[0].published_at,
             pending[-1].published_at,
             stats,
+            cache,
         )
         stats.stories_refreshed += refresh_stories(session, tz, touched)
         session.commit()
-    recent = set(
-        session.scalars(
-            select(Story.id).where(Story.last_published_at >= datetime.now(UTC) - REFRESH_RECENT)
-        )
-    )
-    stats.stories_refreshed += refresh_stories(session, tz, recent)
+    stats.stories_refreshed += _refresh_recent(session, tz, datetime.now(UTC) - REFRESH_RECENT)
     session.commit()
+    cache.save()
     log.info("clustering done", extra=stats.as_dict())
     return stats
 
@@ -301,9 +361,10 @@ def _cluster_batch(
     lo: datetime,
     hi: datetime,
     stats: ClusterStats,
+    cache: RowCache,
 ) -> set[int]:
-    rows = _load(session, lo - STORY_WINDOW, hi + STORY_WINDOW)
-    spans = _story_spans(session, {r.story_id for r in rows if r.story_id is not None})
+    rows = _load(session, lo - STORY_WINDOW, hi + STORY_WINDOW, cache)
+    spans = _story_spans(session, rows)
     wanted = set(batch_ids)
     g = group(rows, wanted, ClusterParams.from_settings(settings), spans=spans, stats=stats)
     clusters, story_of, by_id = g.clusters, g.story_of, g.by_id
@@ -526,7 +587,7 @@ def _merge(
     return keep
 
 
-_REFRESH_SQL = text("""
+_REFRESH = """
     UPDATE core.stories st SET
       first_published_at = agg.first_at,
       last_published_at = agg.last_at,
@@ -540,10 +601,14 @@ _REFRESH_SQL = text("""
       SELECT story_id, min(published_at) AS first_at, max(published_at) AS last_at,
              mode() WITHIN GROUP (ORDER BY primary_topic_id) AS topic,
              array_agg(id ORDER BY published_at, id) AS members
-      FROM core.articles WHERE story_id = ANY(:ids) GROUP BY story_id
+      FROM core.articles WHERE story_id {which} GROUP BY story_id
     ) agg
     WHERE st.id = agg.story_id
-""")
+"""
+_REFRESH_SQL = text(_REFRESH.format(which="= ANY(:ids)"))
+_REFRESH_RECENT_SQL = text(
+    _REFRESH.format(which="IN (SELECT id FROM core.stories WHERE last_published_at >= :since)")
+)
 
 
 def refresh_stories(session: Session, tz: ZoneInfo, story_ids: set[int]) -> int:
@@ -552,6 +617,13 @@ def refresh_stories(session: Session, tz: ZoneInfo, story_ids: set[int]) -> int:
         return 0
     session.execute(_REFRESH_SQL, {"ids": sorted(story_ids), "tz": tz.key})
     return len(story_ids)
+
+
+def _refresh_recent(session: Session, tz: ZoneInfo, since: datetime) -> int:
+    """:func:`refresh_stories` for every story with news since then, chosen by the database: a
+    run used to download thousands of ids only to send them back."""
+    result = session.execute(_REFRESH_RECENT_SQL, {"since": since, "tz": tz.key})
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
 
 def rebuild(session: Session, settings: Settings, since: date) -> dict[str, Any]:
