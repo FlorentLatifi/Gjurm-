@@ -378,7 +378,7 @@ Publikimi automatik nga GitHub në çdo push (CI → server) është opsional. H
 Faqja kryesore tani funksionon si [Ground News](https://ground.news/):
 
 - **Historitë (Stories).** Artikujt e mediave të ndryshme për të njëjtën ngjarje bashkohen në një "histori". Për secilën shihet sa media e mbuluan, kush e raportoi i pari, si e titulloi secila media (krah për krah, me lidhje te origjinali) dhe një shirit që e ndan mbulimin sipas **anësisë** (majtas · qendër · djathtas · pa vlerësim), **rajonit** (Kosovë, Shqipëri, Maqedoni e Veriut), **pronësisë** dhe **faktualitetit**.
-- **Blindspot.** Histori që i mbuloi kryesisht njëra anë, ose histori për një vend që mediat e atij vendi nuk i raportuan (p.sh. lajm për Shqipërinë që e dhanë vetëm mediat e Kosovës).
+- **Blindspot.** Histori që i mbuloi kryesisht njëra anë, ose histori për një vend që mediat e atij vendi nuk i raportuan (p.sh. lajm për Shqipërinë që e dhanë vetëm mediat e Kosovës). Shfaqet vetëm kur ndiqen të paktën 3 media të asaj ane ose të atij vendi.
 - **Profili i medias.** Vlerësimet dhe baza e tyre, pronësia, sa histori mbulon, sa herë raporton e para, "ekskluzivet".
 - **My news bias.** Ekuilibri i mediave që lexon vetë përdoruesi. Ruhet vetëm në shfletuesin e tij, pa llogari e pa cookie.
 - Paneli i vjetër i statistikave është te `/dashboard`.

@@ -125,11 +125,10 @@ def _summary(s: dict[str, Any]) -> str | None:
 
 
 def _blindspot_text(b: dict[str, Any]) -> str:
-    if b.get("kind") == "region":
-        country = COUNTRIES.get(b.get("missing", ""), b.get("missing"))
-        return f"no outlet based in {country} covered it"
-    side = b.get("side") or b.get("missing")
-    return f"barely covered by {side}-leaning outlets" if side else str(b)
+    n, missing = b["followed"], b["missing"]
+    if b["kind"] == "region":
+        return f"none of the {n} followed outlets in {COUNTRIES.get(missing, missing)} covered it"
+    return f"barely covered by the {n} followed {missing}-leaning outlets"
 
 
 # ------------------------------------------------------------------------------------------------

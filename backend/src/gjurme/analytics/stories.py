@@ -11,14 +11,18 @@ Blindspots (method strings below are shown on the site):
   (left or right) supplies ≥ ``BLINDSPOT_DOMINANT_SHARE`` of them and the other side
   ≤ ``BLINDSPOT_MISSING_SHARE``;
 * **region** — the story is about a country (≥ half of its analysed articles name it), at least
-  ``BLINDSPOT_MIN_SOURCES`` outlets covered it, the site follows outlets based in that country,
-  and none of them covered it.
+  ``BLINDSPOT_MIN_SOURCES`` outlets covered it, and none of the outlets based in that country did.
+
+Both need ``BLINDSPOT_MIN_FOLLOWED`` followed outlets on the side, or in the country, that missed
+the story (ADR-040): with one or two, an outlet's choice would pass for a whole side's.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from datetime import timedelta
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -39,6 +43,9 @@ BLINDSPOT_MIN_RATED = 3
 BLINDSPOT_DOMINANT_SHARE = 0.6
 BLINDSPOT_MISSING_SHARE = 0.15
 BLINDSPOT_MIN_SOURCES = 3
+BLINDSPOT_MIN_FOLLOWED = 3
+# An outlet with no article for longer than this is not being followed (a dead or disabled feed).
+FOLLOWED_SILENCE = timedelta(days=7)
 REGION_ABOUT_SHARE = 0.5
 
 # The only SQL spliced into a query (``_PAGE_SQL.format``): a whitelisted ORDER BY. All user input
@@ -67,7 +74,9 @@ BLINDSPOT_METHOD = (
     f"≥ {BLINDSPOT_DOMINANT_SHARE:.0%} of them from one side (left or right) and "
     f"≤ {BLINDSPOT_MISSING_SHARE:.0%} from the other. Region blindspot: the story is about a "
     f"country (named in at least half of its analysed articles), {BLINDSPOT_MIN_SOURCES}+ "
-    "outlets covered it, and none of the followed outlets based in that country did. Outlets "
+    "outlets covered it, and none of the followed outlets based in that country did. Both need "
+    f"at least {BLINDSPOT_MIN_FOLLOWED} followed outlets on the side, or in the country, that "
+    "missed the story: with fewer, one outlet's choice would pass for a whole side's. Outlets "
     "are counted once per story; unrated outlets are not part of the perspective rule."
 )
 BLINDSPOT_METHOD_SQ = (
@@ -76,8 +85,10 @@ BLINDSPOT_METHOD_SQ = (
     f"djathtas) dhe ≤ {BLINDSPOT_MISSING_SHARE:.0%} nga tjetra. Pikë e verbër sipas rajonit: "
     "lajmi ka të bëjë me një shtet (të përmendur në të paktën gjysmën e artikujve të analizuar), "
     f"{BLINDSPOT_MIN_SOURCES}+ media e raportuan, dhe asnjë nga mediat e ndjekura me seli në atë "
-    "shtet. Secila media numërohet një herë për lajm; mediat pa vlerësim nuk hyjnë në rregullin "
-    "e këndvështrimit."
+    f"shtet. Për të dyja duhen të paktën {BLINDSPOT_MIN_FOLLOWED} media të ndjekura në anën ose "
+    "në shtetin që nuk e raportoi: me më pak, zgjedhja e një medie do të dukej si zgjedhje e "
+    "gjithë anës. Secila media numërohet një herë për lajm; mediat pa vlerësim nuk hyjnë në "
+    "rregullin e këndvështrimit."
 )
 
 _FACTUALITY_GROUP = {
@@ -149,24 +160,50 @@ _MEMBERS_SQL = """
 """
 
 
-def _source_countries(session: Session) -> set[str]:
-    """Countries the site follows outlets in (active ones, or any that has articles)."""
-    return {
-        r[0]
-        for r in session.execute(
-            text("""
-            SELECT DISTINCT s.country FROM core.sources s
-            WHERE s.is_active OR EXISTS (SELECT 1 FROM core.articles a WHERE a.source_id = s.id)
-        """)
-        )
-    }
+@dataclass(frozen=True, slots=True)
+class FollowedOutlet:
+    """An outlet, and the days between which its articles arrived."""
+
+    bias: str
+    country: str
+    since: date
+    until: date
 
 
-def blindspots_of(
-    members: list[dict[str, Any]], followed_countries: set[str]
-) -> list[dict[str, str]]:
+@dataclass(frozen=True, slots=True)
+class Followed:
+    """How many outlets the site followed on a day, by perspective group and by country."""
+
+    bias: Counter[str]
+    region: Counter[str]
+
+
+def _followed_outlets(session: Session) -> list[FollowedOutlet]:
+    # published_at, not published_date: ix_articles_source_published answers both ends
+    rows = session.execute(
+        text("""
+        SELECT s.bias, s.country, a.since::date, a.until::date
+        FROM core.sources s CROSS JOIN LATERAL (
+          SELECT min(published_at) AS since, max(published_at) AS until
+          FROM core.articles WHERE source_id = s.id) a
+        WHERE a.since IS NOT NULL
+    """)
+    )
+    return [FollowedOutlet(*r) for r in rows]
+
+
+def followed_on(outlets: Iterable[FollowedOutlet], day: date) -> Followed:
+    """The outlets followed on ``day``: their articles had begun to arrive and had not stopped.
+    One added later cannot have missed the day's stories."""
+    there = [o for o in outlets if o.since <= day <= o.until + FOLLOWED_SILENCE]
+    bias = Counter({"left": 0, "center": 0, "right": 0, "unrated": 0})
+    bias.update(bias_group(o.bias) for o in there)
+    return Followed(bias, Counter(o.country for o in there))
+
+
+def blindspots_of(members: list[dict[str, Any]], followed: Followed) -> list[dict[str, Any]]:
     """Blindspots of one story given its visible member rows (see module docstring)."""
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     outlets = {m["source_slug"]: m for m in members}
     groups = Counter(bias_group(m["source_bias"]) for m in outlets.values())
     rated = groups["left"] + groups["center"] + groups["right"]
@@ -175,8 +212,11 @@ def blindspots_of(
             if (
                 groups[side] / rated >= BLINDSPOT_DOMINANT_SHARE
                 and groups[other] / rated <= BLINDSPOT_MISSING_SHARE
+                and followed.bias[other] >= BLINDSPOT_MIN_FOLLOWED
             ):
-                out.append({"kind": "perspective", "missing": other})
+                out.append(
+                    {"kind": "perspective", "missing": other, "followed": followed.bias[other]}
+                )
     if len(outlets) >= BLINDSPOT_MIN_SOURCES:
         analysed = [m for m in members if m["enrichment_status"] == "succeeded"]
         mentioned = Counter(c for m in analysed for c in set(m["countries"] or ()))
@@ -185,10 +225,12 @@ def blindspots_of(
             if (
                 analysed
                 and n / len(analysed) >= REGION_ABOUT_SHARE
-                and country in followed_countries
+                and followed.region[country] >= BLINDSPOT_MIN_FOLLOWED
                 and country not in covering
             ):
-                out.append({"kind": "region", "missing": country})
+                out.append(
+                    {"kind": "region", "missing": country, "followed": followed.region[country]}
+                )
     return out
 
 
@@ -209,7 +251,7 @@ def _summary(
     head: dict[str, Any],
     agg: dict[str, Any],
     members: list[dict[str, Any]],
-    followed: set[str],
+    followed: Followed,
 ) -> dict[str, Any]:
     """One story card: representative headline, coverage split, tone, first reporter."""
     rep = next((m for m in members if m["id"] == head["representative_article_id"]), None)
@@ -280,6 +322,7 @@ def _summary(
             for m in outlets.values()
         ],
         "blindspots": blindspots_of(members, followed),
+        "followed": dict(followed.bias),
     }
 
 
@@ -291,9 +334,14 @@ def _summaries(session: Session, aggs: list[dict[str, Any]]) -> list[dict[str, A
     members: dict[int, list[dict[str, Any]]] = {i: [] for i in ids}
     for m in _rows(session, _MEMBERS_SQL, {"ids": ids}):
         members[m["story_id"]].append(m)
-    followed = _source_countries(session)
+    outlets = _followed_outlets(session)
     return [
-        _summary(heads[a["story_id"]], a, members[a["story_id"]], followed)
+        _summary(
+            heads[a["story_id"]],
+            a,
+            members[a["story_id"]],
+            followed_on(outlets, a["first_at"].date()),
+        )
         for a in aggs
         if members[a["story_id"]]
     ]
@@ -393,7 +441,13 @@ def blindspots(
     for s in items:
         if kind is not None:
             s["blindspots"] = [b for b in s["blindspots"] if b["kind"] == kind]
-    return {"method": BLINDSPOT_METHOD, "method_sq": BLINDSPOT_METHOD_SQ, "items": items[:limit]}
+    return {
+        "method": BLINDSPOT_METHOD,
+        "method_sq": BLINDSPOT_METHOD_SQ,
+        "min_followed": BLINDSPOT_MIN_FOLLOWED,
+        "followed": dict(followed_on(_followed_outlets(session), rng.end).bias),
+        "items": items[:limit],
+    }
 
 
 def story_detail(session: Session, story_id: int) -> dict[str, Any] | None:

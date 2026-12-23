@@ -110,6 +110,30 @@ test.describe("GJURMË stories", () => {
     await expect(page.getByRole("region", { name: /^For the left/ })).toHaveCount(0);
   });
 
+  test("a side with too few outlets is never called a blindspot", async ({ page }) => {
+    // The live site's numbers in December 2026: every claim about a side is the API's, none the page's.
+    const few = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(few);
+      if (!value || typeof value !== "object") return value;
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k,
+        k === "blindspots" ? [] : k === "followed" ? { left: 2, center: 18, right: 1, unrated: 0 }
+          : k === "bias" && v && typeof v === "object" ? { left: 0, center: 4, right: 0, unrated: 0 }
+            : k === "source_bias" ? "center" : few(v)]));
+    };
+    await page.route(/\/api\/v1\/stories/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: few(await response.json()) });
+    });
+    await page.goto("/");
+    await page.locator(".story-card__title a").first().click();
+    await expect(page.getByRole("region", { name: /^Left/ })).toContainText("We found no report by the 2 outlets we follow");
+    await expect(page.locator("main").getByText(/blindspot/i)).toHaveCount(0);
+    await page.goto("/blindspot");
+    await expect(page.getByRole("region", { name: "Left and right blindspots" })).toContainText("Rated left: 2, rated right: 1");
+    await expect(page.getByRole("region", { name: /^For the (left|right)/ })).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("source profile shows ratings and the stories it covered", async ({ page }) => {
     await page.goto("/sources");
     await page.getByRole("region", { name: "Outlet profiles" }).getByRole("link", { name: "Kronika Demo" }).click();
@@ -338,7 +362,9 @@ test.describe("GJURMË dashboard", () => {
       }
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value)) {
-        if (k === "bias" && v && typeof v === "object") {
+        if (k === "followed" && v && typeof v === "object") {
+          out[k] = { left: 0, center: 0, right: 0, unrated: 9 };
+        } else if (k === "bias" && v && typeof v === "object") {
           const n = Object.values(v as Record<string, number>).reduce((a, b) => a + b, 0);
           out[k] = { left: 0, center: 0, right: 0, unrated: n };
         } else if (k === "factuality" && v && typeof v === "object") {

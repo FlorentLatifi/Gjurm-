@@ -37,8 +37,11 @@ DEMO_SOURCES = (
     ("demo-rajoni", "Rajoni Demo", "REG"),
     ("demo-zeri", "Zëri Demo", "XK"),
     ("demo-shkupi", "Shkupi Demo", "MK"),
+    ("demo-durresi", "Durrësi Demo", "AL"),
+    ("demo-vlora", "Vlora Demo", "AL"),
 )
-# Fictional ratings of the fictional outlets: (bias, factuality, ownership). One stays unrated.
+# Fictional ratings of the fictional outlets: (bias, factuality, ownership). One stays unrated;
+# three lean each way, the fewest that make a side's blindspot (ADR-040).
 DEMO_RATINGS: dict[str, tuple[str, str, str]] = {
     "demo-lajmi": ("lean_left", "high", "private"),
     "demo-kronika": ("center", "very_high", "public"),
@@ -47,6 +50,8 @@ DEMO_RATINGS: dict[str, tuple[str, str, str]] = {
     "demo-rajoni": ("center", "high", "public_international"),
     "demo-zeri": ("left", "mixed", "private"),
     "demo-shkupi": ("unrated", "unrated", "unknown"),
+    "demo-durresi": ("lean_left", "high", "media_group"),
+    "demo-vlora": ("lean_right", "mixed", "private"),
 }
 
 PEOPLE = (
@@ -556,7 +561,7 @@ def generate(days: int = 30, seed: int = 42, now: datetime | None = None) -> lis
         weights = _weights(days_ago)
         topics, topic_w = list(weights), list(weights.values())
         for slug, _name, _country in DEMO_SOURCES:
-            n = rng.randint(8, 14) if weekend else rng.randint(14, 24)
+            n = rng.randint(6, 11) if weekend else rng.randint(11, 19)
             for _ in range(n):
                 topic = rng.choices(topics, topic_w)[0]
                 title_t, summary_t = rng.choice(TEMPLATES[topic])

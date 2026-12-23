@@ -5,7 +5,7 @@ import { FilterBar, SourceSelect } from "@/features/filters";
 import { readFilters } from "@/shared/hooks/useFilters";
 import { useTitle } from "@/shared/hooks/useTitle";
 import { useApiQuery } from "@/shared/query/apiQuery";
-import { availableLenses, countryLabel, REGION_ORDER } from "@/shared/model/ratings";
+import { availableLenses, blindspotLens, countryLabel, REGION_ORDER } from "@/shared/model/ratings";
 import { useReadingCount } from "@/stores/reading";
 import "@/ui/card.css";
 import { SearchField } from "@/ui/SearchField";
@@ -58,10 +58,6 @@ export default function StoriesPage() {
   const items = stories.data?.items ?? [];
   const available = stories.data ? availableLenses(items.map((s) => s.coverage)) : null;
   const [lens, setLens] = useLens(available);
-  // the blindspot column: perspective bars only once its stories have rated outlets
-  const blindLens = availableLenses((blind.data?.items ?? []).map((s) => s.coverage)).includes("perspective")
-    ? "perspective"
-    : "region";
   const latestLens = availableLenses((latest.data?.items ?? []).map((s) => s.coverage)).includes(lens) ? lens : "region";
   const data = stories.data;
   // the lead: the most covered story on the first page of the unfiltered "most covered" feed
@@ -164,7 +160,7 @@ export default function StoriesPage() {
               <ErrorState error={blind.error} onRetry={() => void blind.refetch()} />
             ) : blind.data?.items.length ? (
               <div className="blindspot-list">
-                {blind.data.items.slice(0, 3).map((s) => <BlindspotCard key={s.id} story={s} lens={blindLens} />)}
+                {blind.data.items.slice(0, 3).map((s) => <BlindspotCard key={s.id} story={s} lens={blindspotLens(s.blindspots)} />)}
               </div>
             ) : (
               <EmptyState>{t("No blindspot in this period.")}</EmptyState>

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from gjurme.analytics.stories import FollowedOutlet, followed_on
 from gjurme.api.app import create_app
 from gjurme.config import Settings
 from gjurme.db.models import Article, Source, Story
@@ -990,15 +991,35 @@ def test_story_photo_is_an_outlets_own_unless_it_opted_out(
     assert all(a["image_url"] is None for a in detail["articles"])
 
 
-def test_blindspots(client: TestClient, clustered: dict[str, Any]) -> None:
+def follow_another(db: sessionmaker[Session], like: str, name: str) -> None:
+    """Follow one more outlet, rated and based like ``like``, that has had news for 20 days."""
+    with db() as s, s.begin():
+        src = add_source(s, name)
+        src.bias, src.factuality, src.ownership, src.country = OUTLETS[like]
+        for days in (20, 5):
+            article(s, src, f"Lajm i vjetër i {name}, {days}", NOW - timedelta(days=days))
+
+
+def test_blindspots(
+    client: TestClient, db: sessionmaker[Session], clustered: dict[str, Any]
+) -> None:
+    # Two Albanian outlets are too few to speak for Albania's (ADR-040); the third makes it a claim.
+    follow_another(db, "tirana", "durresi")
+    before = client.get("/api/v1/stories/blindspots", params={"days": 3, "kind": "region"}).json()
+    assert before["items"] == []
+    follow_another(db, "tirana", "vlora")
+    client.app.state.cache.clear()  # type: ignore[attr-defined]
     body = client.get("/api/v1/stories/blindspots", params={"days": 3}).json()
     assert "Perspective blindspot" in body["method"]
+    assert body["min_followed"] == 3
+    assert body["followed"] == {"left": 1, "center": 1, "right": 4, "unrated": 1}
     found = {i["id"]: i["blindspots"] for i in body["items"]}
     # Budget: rated outlets = 1 left (the copy), 1 center, 2 right → right 50%: no blindspot.
     assert clustered["budget_story"] not in found
     tirana_story = client.get(f"/api/v1/articles/{clustered['tirana_story'][0]}").json()
     # About Albania (every article names AL), three Kosovo outlets, no Albanian outlet covered it.
-    assert {"kind": "region", "missing": "AL"} in found[tirana_story["story_id"]]
+    claim = {"kind": "region", "missing": "AL", "followed": 3}
+    assert claim in found[tirana_story["story_id"]]
     only_perspective = client.get(
         "/api/v1/stories/blindspots", params={"days": 3, "kind": "perspective"}
     ).json()
@@ -1010,7 +1031,8 @@ def test_blindspots(client: TestClient, clustered: dict[str, Any]) -> None:
 def test_perspective_blindspot(
     client: TestClient, db: sessionmaker[Session], settings: Settings, clustered: dict[str, Any]
 ) -> None:
-    # Without the left outlet's copy, the budget story is a blindspot for the left.
+    # Without the left outlet's copy, the budget story is a blindspot for the left …
+    follow_another(db, "majtas", "majtas-2")
     with db() as s, s.begin():
         s.execute(
             update(Article)
@@ -1018,10 +1040,36 @@ def test_perspective_blindspot(
             .where(Article.source_id.in_(select(Source.id).where(Source.slug == "majtas")))
             .values(is_hidden=True)
         )
-    body = client.get("/api/v1/stories/blindspots", params={"days": 3}).json()
-    found = {i["id"]: i["blindspots"] for i in body["items"]}
-    # rated: center 1, right 2 → right 67% ≥ 60%, left 0% ≤ 15%
-    assert {"kind": "perspective", "missing": "left"} in found[clustered["budget_story"]]
+
+    def claims() -> list[dict[str, Any]]:
+        client.app.state.cache.clear()  # type: ignore[attr-defined]
+        body = client.get("/api/v1/stories/blindspots", params={"days": 3}).json()
+        found = {i["id"]: i["blindspots"] for i in body["items"]}
+        return found.get(clustered["budget_story"], [])
+
+    # … but two left outlets are too few to speak for the left (ADR-040)
+    assert claims() == []
+    detail = client.get(f"/api/v1/stories/{clustered['budget_story']}").json()
+    assert detail["blindspots"] == [] and detail["followed"]["left"] == 2
+    # rated: center 1, right 2 → right 67% ≥ 60%, left 0% ≤ 15%, of three followed
+    follow_another(db, "majtas", "majtas-3")
+    assert claims() == [{"kind": "perspective", "missing": "left", "followed": 3}]
+
+
+def test_an_outlet_misses_only_the_stories_of_its_own_time() -> None:
+    """Followed from its first article until a week after its last: an outlet added later, or
+    whose feed has died, did not choose to leave a story out."""
+    day = date(2026, 12, 10)
+    outlets = [
+        FollowedOutlet("left", "AL", since=date(2026, 11, 1), until=day),
+        FollowedOutlet("lean_left", "AL", since=day, until=date(2026, 12, 20)),
+        FollowedOutlet("left", "AL", since=date(2026, 12, 11), until=date(2026, 12, 20)),
+        FollowedOutlet("left", "AL", since=date(2026, 11, 1), until=date(2026, 12, 3)),
+        FollowedOutlet("left", "AL", since=date(2026, 11, 1), until=date(2026, 12, 2)),
+    ]
+    followed = followed_on(outlets, day)
+    assert followed.bias == {"left": 3, "center": 0, "right": 0, "unrated": 0}
+    assert followed.region == {"AL": 3}
 
 
 def test_article_links_to_its_story(client: TestClient, clustered: dict[str, Any]) -> None:

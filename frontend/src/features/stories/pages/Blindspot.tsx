@@ -5,7 +5,6 @@ import type { Blindspot } from "@/shared/api/types";
 import { useTitle } from "@/shared/hooks/useTitle";
 import { useApiQuery } from "@/shared/query/apiQuery";
 import { formatInt } from "@/shared/lib/format";
-import { noneRated } from "@/shared/model/ratings";
 import { Card } from "@/ui/Card";
 import { BlindspotCard } from "../StoryCard";
 import { blindspotKind, blindspotQueries } from "../queries";
@@ -30,9 +29,10 @@ export default function BlindspotPage() {
   const forLeft = items.filter((s) => s.blindspots.some((b) => b.kind === "perspective" && b.missing === "left"));
   const forRight = items.filter((s) => s.blindspots.some((b) => b.kind === "perspective" && b.missing === "right"));
   const byRegion = items.filter((s) => s.blindspots.some((b) => b.kind === "region"));
-  // A perspective blindspot needs 3+ rated outlets on the story, so when none of the stories in
-  // view has a rated outlet, the two perspective columns could only ever be empty.
-  const ratingsPending = items.length > 0 && noneRated(items.map((s) => s.coverage));
+  // A side with too few followed outlets is never called a blindspot (ADR-040): its column could
+  // only ever be empty, which would read as "nothing was missed". Say why instead.
+  const data = query.data;
+  const judged = (side: "left" | "right") => (data ? data.followed[side] >= data.min_followed : kind === "perspective");
 
   const setKind = (k: string) =>
     setParams((prev) => {
@@ -69,18 +69,20 @@ export default function BlindspotPage() {
         </div>
       </FilterBar>
       <div className="grid grid--3">
-        {kind !== "region" && ratingsPending && (
-          <section className="card" aria-labelledby="perspective-pending">
-            <h2 id="perspective-pending">{t("Left and right blindspots")}</h2>
+        {/* first: with few leaning outlets it is the column that has stories */}
+        {kind !== "perspective" && column(t("By region"), t("About a country whose outlets did not cover them."), byRegion, "region")}
+        {kind !== "region" && data && !(judged("left") && judged("right")) && (
+          <section className="card card--bare" aria-labelledby="too-few">
+            <h2 id="too-few">{t("Left and right blindspots")}</h2>
             <p className="card__question mt-2">
-              {t("These need outlets with a perspective rating, and none has one yet: ratings are editorial judgements GJURMË publishes only with their basis.")}{" "}
+              {t("Not enough outlets to judge. Rated left: {left}, rated right: {right}. We say that a side missed a story only when we follow at least {min} outlets on that side.",
+                { left: data.followed.left, right: data.followed.right, min: data.min_followed })}{" "}
               <Link to="/about#ratings">{t("How outlets are rated")}</Link>
             </p>
           </section>
         )}
-        {kind !== "region" && !ratingsPending && column(t("For the left"), t("Mostly right-leaning outlets covered these; few or no left-leaning ones."), forLeft, "perspective")}
-        {kind !== "region" && !ratingsPending && column(t("For the right"), t("Mostly left-leaning outlets covered these; few or no right-leaning ones."), forRight, "perspective")}
-        {kind !== "perspective" && column(t("By region"), t("About a country whose outlets did not cover them."), byRegion, "region")}
+        {kind !== "region" && judged("left") && column(t("For the left"), t("Mostly right-leaning outlets covered these; few or no left-leaning ones."), forLeft, "perspective")}
+        {kind !== "region" && judged("right") && column(t("For the right"), t("Mostly left-leaning outlets covered these; few or no right-leaning ones."), forRight, "perspective")}
       </div>
       {query.data && <p className="card__foot">{localName(query.data.method, query.data.method_sq)}</p>}
     </>
