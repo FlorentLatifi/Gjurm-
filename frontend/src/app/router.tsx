@@ -117,21 +117,27 @@ function Page({ route }: { route: AppRoute }) {
     .filter(([name]) => name !== "taxonomy")
     .map(([, q]) => (q as { queryKey: QueryKey }).queryKey);
   const outage = useOutage(keys);
-  const status = useStatus();
+  // read here, not in the notice: a query re-renders only for the fields its own component reads,
+  // and the notice's code can arrive after the last answer
+  const { isSuccess, dataUpdatedAt, isFetching, errorUpdatedAt, refetch } = useStatus();
   const { pathname, search } = location;
   const down = outage !== "none";
-  const answeredAt = status.isSuccess ? status.dataUpdatedAt : 0;
+  const answeredAt = isSuccess ? dataUpdatedAt : 0;
   useEffect(() => {
     if (down && answeredAt) prefetchRoute(client, { pathname, search });
   }, [client, down, answeredAt, pathname, search]);
 
+  const askAgain = () => {
+    void refetch();
+    prefetchRoute(client, location);
+  };
   return (
     <>
       {outage === "part" && <OutageLine />}
       {/* the boundary is here, not in the shell: the notice must not wait for a page's code */}
       <Suspense fallback={<LoadingBlock height={320} label={t("Loading page")} />}>
         {outage === "page"
-          ? <OutagePage status={status} onRetry={() => prefetchRoute(client, location)} />
+          ? <OutagePage triedAt={errorUpdatedAt} asking={isFetching} onRetry={askAgain} />
           : route.element}
       </Suspense>
     </>
