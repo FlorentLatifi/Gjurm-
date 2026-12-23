@@ -28,14 +28,15 @@ export default function MyNewsPage() {
   const missing = missingSide(cov);
   const outlets = new Map<string, number>();
   reading.forEach((e) => outlets.set(e.s, (outlets.get(e.s) ?? 0) + 1));
-  // Until outlets have perspective ratings, the balance and the suggestions go by region.
   const rated = (sources.data ?? []).some((s) => s.bias !== "unrated");
-  const kind = rated ? "perspective" : "region";
+  // Suggestions go by region until there are enough outlets on a side to say what it missed.
+  const b = blind.data;
+  const kind = b && Math.max(b.followed.left, b.followed.right) >= b.min_followed ? "perspective" : "region";
   const lenses = (["perspective", "region", "ownership", "factuality"] as Lens[]).filter((l) =>
     availableLenses([cov]).includes(l),
   );
   const suggestions = (blind.data?.items ?? []).filter((s) =>
-    s.blindspots.some((b) => b.kind === kind && (!missing || b.missing !== missing)),
+    s.blindspots.some((x) => x.kind === kind && (!missing || x.missing !== missing)),
   );
 
   return (
@@ -111,13 +112,13 @@ export default function MyNewsPage() {
           </div>
           <Card title={t("Step outside your bubble")} query={blind} empty={!suggestions.length}
             question={
-              missing === "left"
-                ? t("Stories that left-leaning outlets covered and the rest barely did.")
-                : missing === "right"
-                  ? t("Stories that right-leaning outlets covered and the rest barely did.")
-                  : rated
-                    ? t("This week's blindspots.")
-                    : t("This week's stories about a country whose own outlets did not report them.")
+              kind === "region"
+                ? t("This week's stories about a country whose own outlets did not report them.")
+                : missing === "left"
+                  ? t("Stories that left-leaning outlets covered and the rest barely did.")
+                  : missing === "right"
+                    ? t("Stories that right-leaning outlets covered and the rest barely did.")
+                    : t("This week's blindspots.")
             }
             emptyText={t("No blindspot stories this week.")}>
             {() => <div>{suggestions.slice(0, 6).map((s) => <StoryCard key={s.id} story={s} lens={kind} compact />)}</div>}

@@ -3633,12 +3633,18 @@
             "type": "string",
             "title": "Missing",
             "description": "perspective: the side that barely covered it (left/right); region: the country whose outlets did not cover it"
+          },
+          "followed": {
+            "type": "integer",
+            "title": "Followed",
+            "description": "How many outlets of that side or country the site followed at the time: what the claim rests on"
           }
         },
         "type": "object",
         "required": [
           "kind",
-          "missing"
+          "missing",
+          "followed"
         ],
         "title": "Blindspot"
       },
@@ -3654,6 +3660,15 @@
             "title": "Method Sq",
             "description": "The same description in Albanian"
           },
+          "followed": {
+            "$ref": "#/components/schemas/BiasCoverage",
+            "description": "How many outlets the site follows, by perspective group"
+          },
+          "min_followed": {
+            "type": "integer",
+            "title": "Min Followed",
+            "description": "A side or a country with fewer followed outlets is never called a blindspot"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/StorySummary"
@@ -3666,6 +3681,8 @@
         "required": [
           "method",
           "method_sq",
+          "followed",
+          "min_followed",
           "items"
         ],
         "title": "Blindspots"
@@ -5918,6 +5935,10 @@
             "type": "array",
             "title": "Blindspots"
           },
+          "followed": {
+            "$ref": "#/components/schemas/BiasCoverage",
+            "description": "How many outlets the site followed when the story began, by perspective group: a side with few of them says little by its absence"
+          },
           "articles": {
             "items": {
               "$ref": "#/components/schemas/StoryArticle"
@@ -5985,6 +6006,7 @@
           "tone",
           "sources",
           "blindspots",
+          "followed",
           "articles",
           "entities",
           "topics",

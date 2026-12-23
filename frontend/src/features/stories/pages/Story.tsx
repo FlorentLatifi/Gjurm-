@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 
 import { isNotFound } from "@/shared/api/client";
-import type { StoryArticle, StoryDetail } from "@/shared/api/types";
+import type { BiasGroup, StoryArticle, StoryDetail } from "@/shared/api/types";
 import { useTitle } from "@/shared/hooks/useTitle";
 import { useApiQuery } from "@/shared/query/apiQuery";
 import { ENTITY_TYPE_LABEL, formatDateTime, formatRelative, hostOf, safeHref, summaryFor } from "@/shared/lib/format";
@@ -50,6 +50,15 @@ function sidesOf(story: StoryDetail, lens: Lens): Segment[] {
 }
 
 /**
+ * What an empty side means. Only that we found nothing there, and among how many outlets:
+ * whether it is a blindspot is the API's call (the badge above), never this column's.
+ */
+function emptySide(followed: number): string {
+  if (!followed) return t("When this story began, GJURMË followed no outlet on this side.");
+  return tn(followed, "We found no report by the one outlet we follow on this side.", "We found no report by the {n} outlets we follow on this side.");
+}
+
+/**
  * Every outlet's own headline for the same story, side by side in one column per group of the
  * chosen lens, each linked to the original. A wide column sets its headlines in two.
  */
@@ -74,7 +83,7 @@ function HeadlineColumns({ story, lens }: { story: StoryDetail; lens: Lens }) {
               ))}
             </ul>
           ) : (
-            <p className="side-empty">{t("No outlet in this group covered the story — a blindspot for its readers.")}</p>
+            <p className="side-empty">{emptySide(story.followed[seg.key as BiasGroup])}</p>
           )}
         </section>
       ))}

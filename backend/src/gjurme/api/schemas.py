@@ -393,6 +393,10 @@ class Blindspot(Model):
         description="perspective: the side that barely covered it (left/right); "
         "region: the country whose outlets did not cover it"
     )
+    followed: int = Field(
+        description="How many outlets of that side or country the site followed at the time: "
+        "what the claim rests on"
+    )
 
 
 class StorySummary(Model):
@@ -470,6 +474,10 @@ class TopicArticles(TopicName):
 
 
 class StoryDetail(StorySummary):
+    followed: BiasCoverage = Field(
+        description="How many outlets the site followed when the story began, by perspective "
+        "group: a side with few of them says little by its absence"
+    )
     articles: list[StoryArticle]
     entities: list[EntityArticles]
     topics: list[TopicArticles]
@@ -477,6 +485,12 @@ class StoryDetail(StorySummary):
 
 
 class Blindspots(WithMethod):
+    followed: BiasCoverage = Field(
+        description="How many outlets the site follows, by perspective group"
+    )
+    min_followed: int = Field(
+        description="A side or a country with fewer followed outlets is never called a blindspot"
+    )
     items: list[StorySummary]
 
 
