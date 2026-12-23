@@ -100,7 +100,7 @@ Verified from outside on 2026-10-25 by the *Launch check* workflow (`launch-chec
 | ✅ | WhatsApp link preview | the story's headline and image |
 | ✅ | Contact for corrections (`VITE_CONTACT_URL`) | set |
 | ✅ | `/metrics` not public; admin API without a token | 401 |
-| ✅ | Encrypted weekly backup | artifact of 2026-10-25 |
+| ✅ | Encrypted backup (weekly until December 2026, now every 14 days) | artifact of 2026-10-25 |
 | 👤 | Submit the sitemap to Google Search Console and Bing Webmaster Tools | [NISJA.md](NISJA.md) |
 | ✅ | Outlet perspective and factuality ratings | [RATINGS.md](RATINGS.md): 16 center, 2 lean left, 1 lean right; next review January 2027 |
 

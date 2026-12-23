@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from gjurme.api.app import create_app
@@ -22,9 +22,17 @@ from gjurme.enrichment.service import apply_output
 from gjurme.ingestion.normalize import normalize_key, sha256_hex
 from gjurme.quality.checks import check_story_backlog
 from gjurme.sources.registry import Registry, SourceConfig, sync_sources
-from gjurme.stories.clustering import ClusterParams, cluster_pending, rebuild
+from gjurme.stories.clustering import (
+    REFRESH_RECENT,
+    ClusterParams,
+    _load,
+    _story_spans,
+    cluster_pending,
+    rebuild,
+)
 from gjurme.stories.evaluation import dumps, export_sample, load_sample, predict, score
 from gjurme.stories.review import review_report
+from gjurme.stories.row_cache import RowCache
 from tests.integration.helpers import add_source
 
 pytestmark = pytest.mark.integration
@@ -570,7 +578,6 @@ def test_a_report_of_two_lookalike_stories_does_not_merge_them(
 def test_clustering_reads_only_the_words_of_an_excerpt_it_uses(
     db: sessionmaker[Session],
 ) -> None:
-    from gjurme.stories.clustering import _load
     from gjurme.stories.similarity import EXCERPT_MAX_WORDS, tokens
 
     excerpt = " ".join(f"fjala{i} – Prishtinë," for i in range(300))  # 900 words, 1 in 3 a dash
@@ -586,6 +593,161 @@ def test_clustering_reads_only_the_words_of_an_excerpt_it_uses(
         excerpt, max_words=EXCERPT_MAX_WORDS
     )
     assert rows[none_id].doc.excerpt is None
+
+
+def reused(before: RowCache, after: RowCache) -> set[int]:
+    """The chunks the second load took from the cache instead of the database."""
+    return {n for n, chunk in after.chunks.items() if before.chunks.get(n) is chunk}
+
+
+def test_the_row_cache_gives_a_full_loads_rows_and_downloads_only_what_changed(
+    db: sessionmaker[Session], settings: Settings, newsroom: dict[str, Any], tmp_path: Path
+) -> None:
+    days = (NOW - timedelta(days=6), NOW + timedelta(days=1))
+    path = tmp_path / "rows.json"
+    with db() as s:
+        cluster_pending(s, settings)
+        written = RowCache(path)
+        _load(s, *days, written)
+        written.save()
+
+        first = RowCache(path)
+        assert first.chunks == written.chunks and len(first.chunks) > 5
+        same = RowCache(path)
+        same.chunks = dict(first.chunks)
+        assert _load(s, *days, same) == _load(s, *days)
+        assert reused(first, same) == set(first.chunks)  # nothing changed: no article sent
+
+        # Each value the stage reads, changed on one article; one article gone, one new.
+        story, title, name, hidden = (
+            newsroom[k] for k in ("later", "copy", "fire_gjakove", "tirana_story")
+        )
+        s.execute(update(Article).where(Article.id == story).values(story_id=None))
+        s.execute(update(Article).where(Article.id == title).values(title="Titull i ndryshuar"))
+        s.execute(text("DELETE FROM core.article_entities WHERE article_id = :a"), {"a": name})
+        s.execute(update(Article).where(Article.id == hidden[0]).values(excerpt="Fjalë të tjera."))
+        source = s.scalars(select(Source)).first()
+        assert source is not None
+        new = article(s, source, "Një lajm i ri", NOW - timedelta(days=2))
+        changed = {story, title, name, hidden[0], new}
+        s.flush()
+
+        after = RowCache(path)
+        after.chunks = dict(first.chunks)
+        assert _load(s, *days, after) == _load(s, *days)
+        sent = set(after.chunks) - reused(first, after)
+        assert {r.id for n in sent for r in after.chunks[n].rows} >= changed
+        assert sent == {n for n, c in after.chunks.items() if changed & {r.id for r in c.rows}}
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "{",
+        "[]",
+        '{"format": 1, "chunks": []}',
+        '{"format": 1, "chunks": {"5": ["d", [[1]]]}}',
+        '{"format": 0, "chunks": {}}',
+    ],
+)
+def test_a_damaged_or_older_row_cache_only_costs_a_full_load(
+    db: sessionmaker[Session],
+    settings: Settings,
+    newsroom: dict[str, Any],
+    tmp_path: Path,
+    content: str,
+) -> None:
+    path = tmp_path / "cache" / "rows.json"
+    path.parent.mkdir()
+    path.write_text(content, encoding="utf-8")
+    cached = settings.model_copy(update={"cluster_cache_path": path})
+    with db() as s:
+        assert cluster_pending(s, cached).considered == 12
+    assert len({story_of(db, i) for i in newsroom["budget"]}) == 1
+    held = {r.id for chunk in RowCache(path).chunks.values() for r in chunk.rows}
+    assert held >= set(newsroom["budget"])  # and it is whole again for the next run
+
+
+def test_an_unwritable_row_cache_does_not_fail_the_run(
+    db: sessionmaker[Session], settings: Settings, newsroom: dict[str, Any], tmp_path: Path
+) -> None:
+    (tmp_path / "file").write_text("")
+    cached = settings.model_copy(update={"cluster_cache_path": tmp_path / "file" / "rows.json"})
+    with db() as s:
+        assert cluster_pending(s, cached).considered == 12
+
+
+def test_clustering_run_by_run_with_the_cache_gives_the_same_stories(
+    db: sessionmaker[Session], settings: Settings, newsroom: dict[str, Any], tmp_path: Path
+) -> None:
+    """The same arrivals twice, once with the cache: every article ends in the same group."""
+    cached = settings.model_copy(update={"cluster_cache_path": tmp_path / "rows.json"})
+    results = []
+    for variant in (settings, cached):
+        with db() as s:
+            s.execute(update(Article).values(story_id=None))
+            s.execute(text("DELETE FROM core.stories"))
+            order = list(s.scalars(select(Article.id).order_by(Article.published_at)))
+            hidden = {i: s.get_one(Article, i).published_at for i in order[6:]}
+            for i in hidden:  # not there yet for the first run
+                s.execute(
+                    update(Article)
+                    .where(Article.id == i)
+                    .values(published_at=NOW - timedelta(days=300))
+                )
+            s.commit()
+            cluster_pending(s, variant)
+            for i, at in hidden.items():
+                s.execute(
+                    update(Article).where(Article.id == i).values(published_at=at, story_id=None)
+                )
+                s.commit()
+                cluster_pending(s, variant)
+            stories = s.execute(select(Article.story_id, Article.id)).all()
+        groups: dict[int | None, set[int]] = {}
+        for story, member in stories:
+            groups.setdefault(story, set()).add(member)
+        results.append({frozenset(g) for g in groups.values()})
+    assert results[0] == results[1] and len(results[0]) > 3
+
+
+def test_story_spans_are_the_stored_ones_also_beyond_the_loaded_days(
+    db: sessionmaker[Session], settings: Settings, newsroom: dict[str, Any]
+) -> None:
+    with db() as s:
+        cluster_pending(s, settings)
+        budget = s.get_one(Article, newsroom["budget"][0]).story_id
+        long_ago = NOW - timedelta(days=3)  # this story began before the days loaded below
+        s.execute(update(Story).where(Story.id == budget).values(first_published_at=long_ago))
+        rows = _load(s, NOW - timedelta(days=2), NOW + timedelta(days=1))
+        spans = _story_spans(s, rows)
+        stored = {
+            st.id: (st.first_published_at, st.last_published_at)
+            for st in s.scalars(select(Story).where(Story.id.in_(spans)))
+        }
+    assert spans == stored and budget in spans and spans[budget][0] == long_ago
+    assert _story_spans(s, []) == {}
+
+
+def test_a_run_refreshes_recent_stories_and_leaves_old_ones(
+    db: sessionmaker[Session], settings: Settings, newsroom: dict[str, Any]
+) -> None:
+    with db() as s:
+        cluster_pending(s, settings)
+        recent = s.get_one(Article, newsroom["budget"][0]).story_id
+        old = s.get_one(Article, newsroom["later"]).story_id
+        s.execute(update(Story).values(representative_article_id=None))
+        s.execute(
+            update(Story)
+            .where(Story.id == old)
+            .values(last_published_at=NOW - REFRESH_RECENT - timedelta(days=1))
+        )
+        s.commit()
+        assert cluster_pending(s, settings).considered == 0
+        s.expire_all()
+        assert s.get_one(Story, recent).representative_article_id is not None
+        assert s.get_one(Story, old).representative_article_id is None
 
 
 def test_review_report_lists_stories_weak_members_and_near_misses(

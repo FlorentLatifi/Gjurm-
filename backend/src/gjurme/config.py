@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator
@@ -162,6 +163,9 @@ class Settings(BaseSettings):
     # CLUSTER stops starting batches after this many seconds (0 = no limit); the rest waits for
     # the next run. Keeps a backlog (an outlet's back issues) inside the pipeline's time limit.
     cluster_max_seconds: int = Field(default=420, ge=0)
+    # Where CLUSTER keeps the articles it read, so the next run downloads only what changed
+    # (stories/row_cache.py). For a database whose transfer is metered; unset = no file.
+    cluster_cache_path: Path | None = None
     # A paid model (Claude) writes summaries only when allowed: their cost is not in the
     # enrichment ledger that LLM_DAILY_BUDGET_USD reads (≈ $0.0003 a story with Haiku 5.5).
     story_summary_with_paid_model: bool = False
@@ -224,6 +228,14 @@ class Settings(BaseSettings):
     api_max_concurrent_computations: int = Field(default=6, ge=1)
     trust_proxy_headers: bool = False
     expose_docs: bool = True
+
+    # --- free database plan (gjurme neon-usage, ADR-038) --------------------------------------
+    neon_api_key: SecretStr | None = None
+    neon_project_id: str | None = None
+    # Neon Free, December 2026: 100 CU-hours and 5 GB of public transfer a month per project.
+    neon_limit_cu_hours: float = Field(default=100, gt=0)
+    neon_limit_transfer_gb: float = Field(default=5, gt=0)
+    neon_warn_percent: int = Field(default=70, ge=1, le=100)
 
     # --- alerting --------------------------------------------------------------------------
     alert_webhook_url: SecretStr | None = None
