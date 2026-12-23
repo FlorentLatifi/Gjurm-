@@ -1,8 +1,8 @@
 # Free hosting without a server (ADR-027): the site and API run on Vercel, the database on Neon,
 # and this workflow does what the scheduler container does on a server. Every 30 minutes, and
 # when a new migration reaches the default branch, it migrates the database and runs one
-# scheduler tick (fetch feeds, analyse, cluster, quality checks, daily retention); once a week
-# it saves an encrypted backup as a workflow artifact.
+# scheduler tick (fetch feeds, analyse, cluster, quality checks, daily retention); every two
+# weeks it saves an encrypted backup as a workflow artifact.
 #
 # It does nothing until the repository variable FREE_HOSTING is "true" and the DATABASE_URL
 # secret is set (docs/NISJA.md, part B). On a server, leave FREE_HOSTING unset: the server's
@@ -23,7 +23,7 @@ on:
       - "backend/src/gjurme/migrations/**"
   schedule:
     - cron: "11,41 * * * *" # pipeline: every 30 minutes, off the busy top of the hour
-    - cron: "23 2 * * 0" # backup: Sundays 02:23 UTC
+    - cron: "23 2 * * 0" # backup, when one is due: Sundays 02:23 UTC
   workflow_dispatch:
     inputs:
       task:
@@ -32,8 +32,8 @@ on:
           backup now. db-usage: database and table sizes, stage durations, the compute the
           pipeline keeps awake, and what retention would delete (nothing changed).
           entities-report: what entities-merge would change, nothing changed.
-          entities-merge: merge entities' case forms, drop outlets' own names (run a backup
-          first; docs/OPERATIONS.md). revisions-report: one outlet's edited headlines stored
+          entities-merge: merge entities' case forms, drop outlets' own names (make a safety
+          copy first; docs/OPERATIONS.md). revisions-report: one outlet's edited headlines stored
           twice, nothing changed. revisions-fold: hide them under the article shown."
         type: choice
         options:
@@ -204,9 +204,21 @@ jobs:
           echo "requests a day: ${LLM_REQUESTS_PER_DAY:-0}, reset at midnight $LLM_QUOTA_TIMEZONE${LLM_FALLBACK_MODEL:+; fallback ${LLM_FALLBACK_REQUESTS_PER_DAY:-0}, $LLM_FALLBACK_QUOTA_TIMEZONE} (0 = learned from the 429s)"
       - run: uv sync --frozen --no-dev
         if: steps.clock.outputs.skip != 'true'
+      # The articles the last run's clustering read, so this one downloads only what changed:
+      # Neon's free plan counts every byte that leaves the database (ADR-038). Each entry is
+      # written once, so every run saves its own and takes the newest; without one, the run
+      # reads everything.
+      - name: Articles the last run read
+        if: steps.clock.outputs.skip != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.cluster-cache
+          key: cluster-rows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: cluster-rows-
       - name: Migrate, then one scheduler tick
         if: steps.clock.outputs.skip != 'true'
         env:
+          CLUSTER_CACHE_PATH: .cluster-cache/rows.json
           TASK: ${{ inputs.task }}
           EVENT: ${{ github.event_name }}
         run: |
@@ -264,9 +276,20 @@ jobs:
           else
             uv run gjurme scheduler --once
           fi
+      - name: Keep them for the next run
+        if: >-
+          !cancelled() && steps.clock.outputs.skip != 'true' &&
+          hashFiles('backend/.cluster-cache/rows.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.cluster-cache
+          key: cluster-rows-${{ github.run_id }}-${{ github.run_attempt }}
 
-  # A backup a week, whatever starts the workflow: it runs when asked for, or when the newest
-  # backup artifact is older than 7 days.
+  # A backup every two weeks, whatever starts the workflow: it runs when asked for, or when the
+  # newest backup artifact is older than 14 days. Not more often: pg_dump receives every row
+  # uncompressed, 4 to 5 times the artifact's size, and Neon's free plan allows 5 GB a month
+  # for everything. In December 2026 the backups took about half of it, by estimate
+  # (ADR-038).
   backup:
     if: vars.FREE_HOSTING == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
@@ -291,8 +314,11 @@ jobs:
                    | .created_at] | max // ""')"
           echo "newest backup: ${newest:-none}"
           if [ "$ASKED" = true ] || [ -z "$newest" ] ||
-             [ "$(date -d "$newest" +%s)" -lt "$(date -d '7 days ago' +%s)" ]; then
+             [ "$(date -d "$newest" +%s)" -lt "$(date -d '14 days ago' +%s)" ]; then
             echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$ASKED" = true ]; then
+            echo "::notice::A backup uses 4 to 5 times its size of Neon's 5 GB monthly transfer. For a safety copy before maintenance, a branch in Neon's console uses none (docs/OPERATIONS.md)."
           fi
       - name: Dump the database and encrypt it
         if: steps.due.outputs.due == 'true'

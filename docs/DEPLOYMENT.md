@@ -9,7 +9,7 @@ Three ways to host the same application:
 | | **Free, no server: Vercel + Neon + GitHub Actions** ([below](#free-hosting-without-a-server)) | **Free: Oracle Cloud Always Free** ([below](#oracle-cloud)) | **Paid VPS** (any provider) |
 |---|---|---|---|
 | Cost | $0, no card | $0 (card needed only for identity verification) | ≈ $12–24/month |
-| Runs on | Vercel (site + API function), Neon (PostgreSQL), GitHub Actions (pipeline every 30 min, weekly backup) | ARM VM (Ampere A1), up to 2 OCPU / 12 GB free | x86 or ARM VM, 2 vCPU / 2–4 GB |
+| Runs on | Vercel (site + API function), Neon (PostgreSQL), GitHub Actions (pipeline every 30 min, a backup every 14 days) | ARM VM (Ampere A1), up to 2 OCPU / 12 GB free | x86 or ARM VM, 2 vCPU / 2–4 GB |
 | Domain | `<project>.vercel.app`, or your own | free subdomain, e.g. `gjurme.duckdns.org` | your own domain (≈ $1/month) |
 | Analysis | keyword rules ($0), labelled on the site; Claude when you add a key | same | Claude (budget-capped) |
 | Caveats | 1 GB database; monthly CPU, compute-hour and transfer caps ([limits](#limits-and-what-to-watch)); Vercel Hobby is for non-commercial use | Oracle may **stop** a VM that looks idle; capacity is sometimes unavailable | none specific |
@@ -47,7 +47,7 @@ Added in October 2026 for owners who cannot open an Oracle account ([ADR-027](DE
 | `api` | one Vercel Python function, `api/index.py` → `gjurme.api.serverless` |
 | `db` | Neon, free plan, region AWS us-east-1 (next to Vercel's `iad1` and GitHub's runners) |
 | `migrate`, `scheduler` | `.github/workflows/free-hosting.yml`, started every 30 minutes by an outside cron (cron-job.org calling `workflow_dispatch`; GitHub's own schedule is the fallback): `gjurme db upgrade` + `gjurme scheduler --once` (one tick: feeds, analysis, stories, quality checks, daily retention) |
-| `backup` | the same workflow, with the first run once the newest backup is 7 days old: `pg_dump` (the server's own major version), encrypted with `BACKUP_PASSPHRASE`, kept 35 days as an artifact |
+| `backup` | the same workflow, with the first run once the newest backup is 14 days old: `pg_dump` (the server's own major version), encrypted with `BACKUP_PASSPHRASE`, kept 35 days as an artifact |
 
 **Setup, in short 👤 owner.**
 
@@ -63,13 +63,13 @@ Added in October 2026 for owners who cannot open an Oracle account ([ADR-027](DE
 
 ### Limits and what to watch
 
-Free-plan figures as published in October 2026; GJURMË's figures are estimates from November 2026, at about 1,900 articles a day. Measure your own with **Actions → Free hosting → Run workflow → task: `db-usage`** (below).
+Free-plan figures as published in October 2026; GJURMË's figures are estimates from November and December 2026, at about 2,000 articles a day. Measure your own with **Actions → Free hosting → Run workflow → task: `db-usage`** (below).
 
 | Service | Free plan | GJURMË (estimate) | At the cap |
 |---|---|---|---|
 | Neon storage | 1 GB per project | the product (articles with their indexes, topics, names, stories) grows ≈ 150–250 MB a month and is kept; free-hosting retention keeps raw feed entries 14 days, superseded analyses 14 days, fetches and run history 30 days ([DATA_MODEL.md](DATA_MODEL.md#retention)) | writes fail |
 | Neon compute | 100 CU-hours/month, scale to zero after 5 min without a query | ≈ 50–65 CU-hours for the pipeline (48 runs of 3.5–6 minutes, each + 5 minutes awake), plus readers' requests the CDN does not hold | compute suspended until the next month |
-| Neon transfer | 5 GB/month | ≈ 2–3 GB (mostly the clustering stage reloading four days of headlines, names and the first words of each excerpt per run) | compute suspended until the next month |
+| Neon transfer | 5 GB/month | ≈ 0.7 GB for the pipeline and ≈ 0.4 GB for each backup (two a month; `pg_dump` receives 4–5 times the size of the file it writes), plus readers' requests the CDN does not hold ([ADR-038](DECISIONS.md#adr-038-stay-inside-neons-monthly-transfer)) | compute suspended until the next month |
 | Vercel Hobby | 4 h active CPU, 1 M invocations, 100 GB transfer per month; non-commercial use only | a cold start costs ≈ 0.8 s CPU (the API no longer imports the LLM SDKs at start-up); answers served from the CDN cost nothing | project paused until the next month |
 | GitHub Actions | unlimited for a public repository | 48 runs a day, ≈ 1–6 minutes each | — |
 
@@ -82,11 +82,13 @@ Free-plan figures as published in October 2026; GJURMË's figures are estimates 
 
 **`gjurme db-usage`** (workflow task `db-usage`, read-only): the database's size; every table's total, data and index size with its live rows, largest first; the ten largest indexes; each stage's average and longest duration over 7 days; the compute the pipeline alone keeps awake (each run + 5 minutes, overlaps once) in minutes a day and in CU-hours per 30 days at 0.25 CU; then a dry run of the retention policy (how many rows it would delete or clear). Compare its CU-hours with Neon's *Usage* page: the difference is readers and everything else.
 
+**`gjurme neon-usage`** (workflow *Neon usage*, daily): the month's compute and transfer as Neon counts them, from Neon's API, so it wakes nothing and still answers when the database is stopped. It fails, and GitHub e-mails you, at 70 % of a limit (variable `NEON_WARN_PERCENT`) or, from the period's eighth day, when the pace so far would reach it. It needs two secrets 👤: `NEON_PROJECT_ID` (Neon → *Settings → General*) and `NEON_API_KEY`. Create a key for this one project if Neon offers it (the organization's *Settings → API keys → Create new → Project-scoped*): a personal key opens every project of the account, and either kind can change the project, not only read it. Without the secrets the workflow only says that it is not configured.
+
 **After deploying a change like this, a week later:** in Neon → *Usage*, compute hours of the last 7 days × 30/7 should stay well under 100 (the pipeline's share from `db-usage`, plus readers); storage should stop rising for a few weeks after retention first runs (PostgreSQL reuses the freed space; the size Neon reports drops only after `VACUUM FULL <table>` from Neon's SQL editor, which locks the table while it rewrites it: run it right after a pipeline run).
 
-The `database_size` quality check measures the database against `DB_SIZE_LIMIT_MB` (1024 in the workflow) and warns at 80 %, which also raises an alert. When a cap comes close: Neon's *Launch* plan is pay-as-you-go (no minimum), or move to a server: restore the latest weekly backup there with `pg_restore` (below), then follow the Oracle or VPS path.
+The `database_size` quality check measures the database against `DB_SIZE_LIMIT_MB` (1024 in the workflow) and warns at 80 %, which also raises an alert. When a cap comes close: Neon's *Launch* plan is pay-as-you-go (no minimum), or move to a server: restore the latest backup there with `pg_restore` (below), then follow the Oracle or VPS path.
 
-**Backups and restore.** *Actions → Free hosting* → a Sunday run → *Artifacts*; or *Run workflow → task: backup* at any time. Neon also keeps 6 hours of history (instant restore).
+**Backups and restore.** *Actions → Free hosting* → the run with the backup → *Artifacts*; or *Run workflow → task: backup*, which uses ≈ 0.4 GB of the month's 5 GB. Before maintenance, a Neon branch is a safety copy that uses none ([OPERATIONS.md](OPERATIONS.md#a-safety-copy-before-maintenance)). Neon also keeps 6 hours of history (instant restore).
 
 ```bash
 gpg -d gjurme-YYYY-MM-DD.dump.gpg > gjurme.dump     # asks for BACKUP_PASSPHRASE

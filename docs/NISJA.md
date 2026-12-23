@@ -55,7 +55,7 @@ Kjo rrugë nuk kërkon kartë bankare, server apo domain. Përdor tri shërbime 
 
 - **Neon**: databaza (PostgreSQL), 1 GB falas.
 - **Vercel**: faqja dhe API-ja, me HTTPS, në adresën `https://<emri>.vercel.app`.
-- **GitHub Actions**: çdo 30 minuta merr lajmet, i analizon dhe i grupon në histori. Një herë në javë ruan një kopje rezervë.
+- **GitHub Actions**: çdo 30 minuta merr lajmet, i analizon dhe i grupon në histori. Çdo dy javë ruan një kopje rezervë.
 
 Duhen rreth 30 minuta. Detajet teknike në anglisht janë te [DEPLOYMENT.md](DEPLOYMENT.md#free-hosting-without-a-server) dhe vendimi te [ADR-027](DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions).
 
@@ -145,11 +145,19 @@ Shifrat e GJURMË-s janë vlerësime për fillimin. Kontrolloji herë pas here t
 |---|---|---|---|
 | Neon: hapësira | 1 GB | lajmet, historitë dhe analiza aktuale rriten rreth 150–250 MB në muaj dhe mbahen; fshihet vetëm ajo që nuk shfaqet askund: të dhënat e papërpunuara të feed-eve pas 7 ditësh (rreshtat pas 14), përmbledhjet e feed-eve pas 30, analizat e zëvendësuara pas 14, historia e run-eve pas 30 | shkrimet ndalen |
 | Neon: koha e punës | 100 orë-CU në muaj | rreth 50–65 nga run-et (secili run + 5 minuta), plus vizitorët që nuk i shërben CDN-ja | databaza ndalet deri në muajin tjetër |
-| Neon: transferimi | 5 GB në muaj | rreth 2–3 GB | njësoj |
+| Neon: transferimi | 5 GB në muaj | rreth 0,7 GB nga run-et dhe 0,4 GB për çdo kopje rezervë (dy në muaj), plus vizitorët që nuk i shërben CDN-ja | njësoj |
 | Vercel | 4 orë CPU, 1 milion thirrje, 100 GB trafik në muaj | përgjigjet ruhen në CDN deri pak pas run-it të ardhshëm (deri 30 minuta), prandaj shumica e vizitave nuk e zgjojnë as API-në, as databazën | projekti pezullohet deri në muajin tjetër |
 | GitHub Actions | pa kufi për repo publike | 48 run-e në ditë | — |
 
 **Sa po harxhon?** **Actions → Free hosting → Run workflow → task: `db-usage`** tregon madhësinë e databazës dhe të çdo tabele, sa zgjat çdo hap i run-it, sa orë-CU harxhon vetë pipeline-i në 30 ditë, dhe sa rreshta do të fshinte retention-i. Krahasoje me **Neon → Usage**: diferenca janë vizitorët. Detajet te [DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch).
+
+**Paralajmërim para se të mbarojë kufiri 👤.** Në dhjetor 2026 databaza u ndal sepse u mbush kufiri mujor. Që të mos përsëritet pa e marrë vesh, workflow-i **Neon usage** pyet Neon-in një herë në ditë dhe të vjen email nga GitHub-i kur arrihet 70 % e një kufiri, ose kur me këtë ritëm kufiri do të mbushej para fundit të muajit. Për ta ndezur:
+
+1. Neon → projekti → **Settings → General** → kopjo **Project ID**. Te GitHub shtoje si secret `NEON_PROJECT_ID`.
+2. Neon → organizata → **Settings → API keys → Create new** → zgjidh *Project-scoped* dhe këtë projekt. Nëse kjo zgjedhje nuk del, krijo një çelës personal (menuja e profilit → **Settings → API keys**). Çelësi shfaqet vetëm një herë. Te GitHub shtoje si secret `NEON_API_KEY`. Mos e ndaj me askënd: me të mund të ndryshohet projekti, jo vetëm të lexohet.
+3. **Actions → Neon usage → Run workflow**: duhet të dalin dy rreshta, *compute* dhe *transfer*.
+
+**Nëse databaza është ndalur tashmë** (*"exceeded the quota"*): hapat janë te [OPERATIONS.md](OPERATIONS.md#the-free-database-stopped-exceeded-the-quota). Lajmet e ruajtura nuk humbin.
 
 Kontrolli `database_size` të paralajmëron kur databaza arrin 80 % të 1 GB-it: si shënim i verdhë te faqja e run-it në GitHub, dhe në telefon nëse ke vendosur njoftimet (B6).
 
@@ -162,7 +170,7 @@ Kur afrohesh te kufijtë ke dy rrugë:
 
 ### B8. Kopjet rezervë dhe rikthimi
 
-Një herë në javë, workflow-i e ruan databazën të enkriptuar si *artifact*, që mbahet 35 ditë: **Actions → Free hosting** → run-i me kopjen → **Artifacts**. Kopja bëhet me run-in e parë pasi e fundit është më e vjetër se 7 ditë, kështu që nuk varet nga orari i GitHub-it. Kopje mund të bësh edhe vetë kur të duash: **Run workflow → task: `backup`**.
+Çdo dy javë, workflow-i e ruan databazën të enkriptuar si *artifact*, që mbahet 35 ditë: **Actions → Free hosting** → run-i me kopjen → **Artifacts**. Kopja bëhet me run-in e parë pasi e fundit është më e vjetër se 14 ditë, kështu që nuk varet nga orari i GitHub-it. Kopje mund të bësh edhe vetë: **Run workflow → task: `backup`**, por çdo kopje harxhon rreth 0,4 GB nga 5 GB e muajit. Para një mirëmbajtjeje bëj më mirë një degë te Neon (**Branches → Create branch**), që nuk harxhon transferim.
 
 Rikthimi, në një kompjuter me `gpg` dhe klientin e PostgreSQL-it:
 
@@ -202,7 +210,7 @@ GitHub i nis run-et e planifikuara me vonesë kur është i ngarkuar. Në tetor 
    - **Request body:** `{"ref":"florent/gallant-franklin-2uhex2","inputs":{"task":"pipeline"}}`
 6. **Create**. Pastaj **Test run**: duhet të kthejë **204**. Te **Actions → Free hosting** del një run i ri me *workflow_dispatch*.
 
-Kontroll pas një dite: **Actions → Free hosting** duhet të ketë një run çdo 30 minuta (secili 1–4 minuta), dhe **Actions → Uptime monitor** duhet të jetë i gjelbër. Kopja rezervë bëhet vetë me run-in e parë pas 7 ditësh.
+Kontroll pas një dite: **Actions → Free hosting** duhet të ketë një run çdo 30 minuta (secili 1–4 minuta), dhe **Actions → Uptime monitor** duhet të jetë i gjelbër. Kopja rezervë bëhet vetë me run-in e parë pas 14 ditësh.
 
 Nëse cron-job.org kthen **401**, çelësi ka skaduar ose është kopjuar gabim: krijo një të ri (hapi 1) dhe ndrysho rreshtin `Authorization`. Nëse kthen **404**, kontrollo URL-në dhe që çelësi ka qasje te **Gjurm-**.
 

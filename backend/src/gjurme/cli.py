@@ -675,6 +675,40 @@ def db_usage(
         typer.echo(format_usage(usage), nl=False)
 
 
+@app.command("neon-usage")
+def neon_usage() -> None:
+    """How much of Neon's monthly compute and transfer is used, from Neon's API (NEON_API_KEY,
+    NEON_PROJECT_ID). Does not touch the database. Exits 1 when a limit is nearly used, when
+    the pace so far would use it up, or when the usage cannot be read."""
+    from datetime import UTC, datetime
+
+    from gjurme.db.neon import NeonUsageError, describe, fetch_usage
+
+    settings = _settings(validate=False)
+    key = settings.neon_api_key.get_secret_value().strip() if settings.neon_api_key else ""
+    project = (settings.neon_project_id or "").strip()
+    if not key or not project:
+        typer.echo("neon-usage: not configured (NEON_API_KEY and NEON_PROJECT_ID)")
+        return
+    try:
+        usage = fetch_usage(
+            project,
+            key,
+            limit_cu_hours=settings.neon_limit_cu_hours,
+            limit_transfer_gb=settings.neon_limit_transfer_gb,
+        )
+    except NeonUsageError as exc:
+        typer.echo(f"neon-usage: {exc}", err=True)
+        raise typer.Exit(1) from None
+    lines, warnings = describe(usage, datetime.now(UTC), settings.neon_warn_percent)
+    typer.echo("\n".join(lines))
+    for warning in warnings:
+        if os.environ.get("GITHUB_ACTIONS"):
+            typer.echo(f"::error title=Neon quota::{_annotation(warning)}")
+    if warnings:
+        raise typer.Exit(1)
+
+
 @app.command("entities-cleanup")
 def entities_cleanup(
     apply: Annotated[bool, typer.Option(help="Make the changes (default: report only)")] = False,
