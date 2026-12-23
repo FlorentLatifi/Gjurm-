@@ -1,4 +1,4 @@
-import { type QueryClient, type QueryKey, useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect } from "react";
 import { matchRoutes, Route, Routes, useLocation, useParams } from "react-router-dom";
 
@@ -14,7 +14,7 @@ import { articleQueries, articlesQueries } from "@/features/articles/queries";
 import { myNewsQueries } from "@/features/reading/queries";
 import { sourceProfileQueries, sourcesQueries } from "@/features/sources/queries";
 import { blindspotQueries, feedQueries, storyQueries } from "@/features/stories/queries";
-import { OutageLine, OutagePage, statusQuery, taxonomyQuery, useOutage, useStatus } from "@/features/system";
+import { OutageLine, statusQuery, taxonomyQuery, useOutage, useStatus } from "@/features/system";
 import { t } from "@/shared/i18n";
 import { isPositiveId } from "@/shared/lib/ids";
 import { LoadingBlock } from "@/ui/States";
@@ -39,6 +39,7 @@ const Entities = lazy(() => import("@/features/analytics/pages/Entities").then((
 const Entity = lazy(() => import("@/features/analytics/pages/Entities").then((m) => ({ default: m.EntityPage })));
 const Articles = lazy(() => import("@/features/articles/pages/Articles").then((m) => ({ default: m.ArticlesPage })));
 const Article = lazy(() => import("@/features/articles/pages/Articles").then((m) => ({ default: m.ArticlePage })));
+const OutagePage = lazy(() => import("@/features/system/pages/Outage"));
 const About = lazy(() => import("@/features/system/pages/Info").then((m) => ({ default: m.AboutPage })));
 const Who = lazy(() => import("@/features/system/pages/Who").then((m) => ({ default: m.WhoPage })));
 const Privacy = lazy(() => import("@/features/system/pages/Privacy").then((m) => ({ default: m.PrivacyPage })));
@@ -117,7 +118,6 @@ function Page({ route }: { route: AppRoute }) {
     .map(([, q]) => (q as { queryKey: QueryKey }).queryKey);
   const outage = useOutage(keys);
   const status = useStatus();
-  const asking = useIsFetching() > 0;
   const { pathname, search } = location;
   const down = outage !== "none";
   const answeredAt = status.isSuccess ? status.dataUpdatedAt : 0;
@@ -125,20 +125,15 @@ function Page({ route }: { route: AppRoute }) {
     if (down && answeredAt) prefetchRoute(client, { pathname, search });
   }, [client, down, answeredAt, pathname, search]);
 
-  if (outage === "page") {
-    return (
-      <OutagePage triedAt={status.errorUpdatedAt || null} asking={asking}
-        onRetry={() => {
-          void status.refetch();
-          prefetchRoute(client, location);
-        }} />
-    );
-  }
   return (
     <>
-      {outage === "part" && <OutageLine copy={keys.length > 0} />}
+      {outage === "part" && <OutageLine />}
       {/* the boundary is here, not in the shell: the notice must not wait for a page's code */}
-      <Suspense fallback={<LoadingBlock height={320} label={t("Loading page")} />}>{route.element}</Suspense>
+      <Suspense fallback={<LoadingBlock height={320} label={t("Loading page")} />}>
+        {outage === "page"
+          ? <OutagePage status={status} onRetry={() => prefetchRoute(client, location)} />
+          : route.element}
+      </Suspense>
     </>
   );
 }

@@ -21,7 +21,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
     // the page already carries the notice (app/router): one explanation, one button
     return (
       <div className="state">
-        <p>{t("Not available while the database is down.")}</p>
+        <p>{t("Our database is not answering.")}</p>
       </div>
     );
   }

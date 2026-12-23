@@ -87,13 +87,13 @@ describe("while the database is down", () => {
     expect(await screen.findByText(EMPTY_FEED)).toBeInTheDocument();
   });
 
-  it("keeps a page the CDN still holds, and says it is an earlier copy", async () => {
+  it("keeps a page the CDN still holds, and says it is not being updated", async () => {
     api = (url) => (url.includes("/status") || url.includes("/blindspots") ? down() : up(url));
     open("/");
     expect(await screen.findByText(EMPTY_FEED)).toBeInTheDocument();
-    expect(await screen.findByText(/This is an earlier copy of the page/)).toBeInTheDocument();
-    // the part that is missing says so quietly: the line above the page has explained it
-    expect(await screen.findByText("Not available while the database is down.")).toBeInTheDocument();
+    expect(await screen.findByText("The news is not being updated right now.")).toBeInTheDocument();
+    // said twice: above the page, and quietly (no red box, no button) where the blindspots are missing
+    await waitFor(() => expect(screen.getAllByText("Our database is not answering.")).toHaveLength(2));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });

@@ -16,14 +16,14 @@ const STATUS_KEY = statusQuery().queryKey;
 
 /** `keys`: the queries the page is made of; none for a page that can be read without them. */
 export function useOutage(keys: readonly QueryKey[]): Outage {
-  const cache = useQueryClient().getQueryCache();
+  const client = useQueryClient();
   const subscribe = useCallback(
-    (changed: () => void) => cache.subscribe(notifyManager.batchCalls(changed)),
-    [cache],
+    (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
+    [client],
   );
   const now = useSyncExternalStore(subscribe, (): Outage | "asking" => {
-    const page = keys.map((queryKey) => cache.find({ queryKey, exact: true })?.state);
-    const all = [...page, cache.find({ queryKey: STATUS_KEY, exact: true })?.state];
+    const page = keys.map((key) => client.getQueryState(key));
+    const all = [...page, client.getQueryState(STATUS_KEY)];
     const readable = !keys.length || page.some((s) => s?.data !== undefined);
     if (all.some((s) => s?.status === "error" && isOutage(s.error))) {
       if (readable) return "part";
