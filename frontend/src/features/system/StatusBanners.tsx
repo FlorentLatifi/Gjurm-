@@ -59,7 +59,7 @@ export function noticeFor(status: PublicStatus | undefined): Notice | null {
       label: t("No new stories are coming in."),
       text: status.last_success_at
         ? t("The last ones arrived {when}.", { when: formatRelative(status.last_success_at) })
-        : t("No collection has finished yet."),
+        : "",
       href: "/status",
     };
   }
@@ -108,6 +108,16 @@ export function SiteNotice() {
         <strong>{notice.label}</strong>
       </Link>{" "}
       {notice.text}
+    </p>
+  );
+}
+
+/** Above a page that still has something to show. */
+export function OutageLine() {
+  return (
+    <p className="notice" role="status">
+      {/* short enough for the two lines a phone gives a notice */}
+      <strong>{t("The news is not being updated right now.")}</strong> {t("Our database is not answering.")}
     </p>
   );
 }
