@@ -119,11 +119,28 @@ The article disappears from every public endpoint immediately (the API drops its
 ### Reprocess after a prompt or model change
 Bump `PROMPT_VERSION`, deploy, then `gj enrich-requeue --older-than-version <old>`. The scheduler works through the queue within the daily budget. See [AI_ENRICHMENT.md](AI_ENRICHMENT.md#versioning-and-reprocessing).
 
+### A safety copy before maintenance
+
+On Neon, make a branch: *Branches → Create branch*, from the main branch as it is now. It takes seconds, holds the whole database and sends nothing over the network. To go back within 6 hours (the history the free plan keeps), the main branch's *Backup & Restore* page restores it to a time before the change. Later than that, put the copy's connection string in `DATABASE_URL` (GitHub and Vercel). Delete the copy once the change looks right: what changes on the main branch while it exists counts towards the storage limit.
+
+The workflow's *task: backup* also works, but `pg_dump` receives the whole database (≈ 0.4 GB in December 2026) out of the free plan's 5 GB a month ([ADR-038](DECISIONS.md#adr-038-stay-inside-neons-monthly-transfer)). On a server, `dc run --rm backup sh /scripts/backup.sh` costs nothing.
+
+### The free database stopped ("exceeded the quota")
+
+Neon stops the database when a month's compute (100 CU-hours) or transfer (5 GB) is used up. The API answers 500 and every pipeline run fails until the period ends; nothing is lost, and the news of those days that is still in the outlets' feeds is read afterwards.
+
+1. Neon → *Usage*: which limit was reached, and when the period ends.
+2. Then one of:
+   - **Launch for a short while:** *Billing → Change plan → Launch* (in Vercel instead, if Vercel manages the Neon account). The database starts again at once, and only use is billed. Changing back to *Free* starts the free month's compute and transfer anew ([Neon plans](https://neon.com/docs/introduction/plans)). Remove the cause first, or it runs out again.
+   - **Wait** for the new period ($0).
+   - **A new project** in AWS us-east-1 with the newest backup restored into it ($0, but the news since that backup is missing), then the new `DATABASE_URL` in GitHub and Vercel. A stopped database cannot be dumped.
+3. See that *Actions → Neon usage* is set up ([DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch)): it warns days before the limit.
+
 ### Clean up entities (outlets' own names, case forms)
 
 The entity pages count a person or place once only when its case forms are one entity (*Kosova / Kosovës / Kosovën*, *Thaçi / Thaçit*) and an outlet's own name is not an entity of its own articles (Reporteri.net's "Gazeta Online Reporteri"; outlets' other names go in `aliases` in `sources.yaml`). New analyses do both (`enrichment/entities.py`); what was stored before needs one cleanup:
 
-1. *Actions → Free hosting → Run workflow → task: backup* (the merge cannot be undone except from a backup).
+1. Make [a safety copy](#a-safety-copy-before-maintenance) (the merge cannot be undone except from one).
 2. *task: entities-report*: lists what would change and changes nothing: `self_references` (an outlet's own name on its own articles), `not_persons_largest` (stored "persons" with "i", "e", "të" and what each becomes: a place, an organisation, or `null` = deleted) and `largest_merges` (case forms of one person or place). Read them: organisations are never merged; persons and places only when every word but the last is the same and the last words differ by a case ending. The merges are counted before the not-persons are moved, so the applied run merges a few more.
 3. *task: entities-merge*: the same, applied. Running it again finds nothing.
 

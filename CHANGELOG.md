@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (free hosting, 2026-12-23)
+- **The pipeline and the backups no longer use up Neon's free month** ([ADR-038](docs/DECISIONS.md#adr-038-stay-inside-neons-monthly-transfer)). Neon stopped the database on 20 December. Measured on a local copy at December's volume, a run with 33 new articles now receives 641 KB from the database instead of 2,494 KB, with every article in the same story as before: the clustering stage downloads only the pieces of its window that changed (`CLUSTER_CACHE_PATH`, kept in the Actions cache), and comparisons moved into the database. The automatic backup is due after 14 days instead of 7: each one receives ≈ 0.4 GB. Estimated transfer: ≈ 5.4 GB a month before, ≈ 1.6 GB now, plus readers. Compute hours are not reduced.
+
+### Added (free hosting, 2026-12-23)
+- **`gjurme neon-usage` and the daily *Neon usage* workflow**: the month's compute and transfer from Neon's API; fails, so GitHub e-mails the owner, at 70 % of a limit or at a pace that would reach it. Needs the secrets `NEON_API_KEY` and `NEON_PROJECT_ID`.
+
 ### Changed (sources, 2026-12-16)
 - **Indeksonline is disabled** (`enabled: false`), so the public status is `ok` again. Its feed has answered the free pipeline on GitHub's runners with HTTP 403 since 2026-12-14 12:31 UTC; it was auto-disabled after 26 failures in a row, and the *Source validation* run of this change got 403 too, with no other feed found. Not circumvented. 21 outlets are enabled. When the weekly validation shows the feed `ok`, set `enabled: true`.
 

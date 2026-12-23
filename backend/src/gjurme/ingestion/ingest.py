@@ -27,9 +27,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, case, or_, select, text, tuple_
+from sqlalchemy import and_, case, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from gjurme.config import Settings
 from gjurme.db.models import AUTO_DISABLED, FeedFetch, FeedItem, Source
@@ -192,6 +192,18 @@ _BACKFILL_IMAGES = text(
 )
 
 
+# Counted in the database: a news sitemap lists hundreds of items that are all stored already, and
+# downloading their keys on every run was the second largest transfer of a run (ADR-038).
+_COUNT_STORED = text(
+    """
+    SELECT count(*) AS stored,
+           count(*) FILTER (WHERE fi.content_hash <> seen.content_hash) AS changed
+    FROM unnest(CAST(:keys AS text[]), CAST(:hashes AS text[])) AS seen (item_key, content_hash)
+    JOIN raw.feed_items fi ON fi.source_id = :source_id AND fi.item_key = seen.item_key
+    """
+)
+
+
 def _prepare_items(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Compute identity + content hash for each entry; last occurrence wins on duplicates."""
     prepared: dict[str, dict[str, Any]] = {}
@@ -307,31 +319,25 @@ def _store_items(
     """Upsert one page of prepared items; returns how many were new and how many changed."""
     if not prepared:
         return 0, 0
-    existing: dict[str, str] = dict(
-        session.execute(
-            select(FeedItem.item_key, FeedItem.content_hash).where(
-                tuple_(FeedItem.source_id, FeedItem.item_key).in_(
-                    [(source_id, k) for k in prepared]
-                )
-            )
-        ).all()
-    )
-    new = changed_count = 0
-    rows = []
-    for key, item in prepared.items():
-        if key not in existing:
-            new += 1
-        elif existing[key] != item["content_hash"]:
-            changed_count += 1
-        rows.append(
-            {
-                **item,
-                "source_id": source_id,
-                "first_fetch_id": fetch_id,
-                "first_seen_at": now,
-                "last_seen_at": now,
-            }
-        )
+    stored, changed_count = session.execute(
+        _COUNT_STORED,
+        {
+            "source_id": source_id,
+            "keys": list(prepared),
+            "hashes": [item["content_hash"] for item in prepared.values()],
+        },
+    ).one()
+    new = len(prepared) - stored
+    rows = [
+        {
+            **item,
+            "source_id": source_id,
+            "first_fetch_id": fetch_id,
+            "first_seen_at": now,
+            "last_seen_at": now,
+        }
+        for item in prepared.values()
+    ]
     stmt = insert(FeedItem).values(rows)
     changed = FeedItem.content_hash != stmt.excluded.content_hash
     # an item stored before photos were kept takes the new payload once, for its photo
@@ -448,8 +454,10 @@ def ingest_all(
         ),
     )
     with session_factory() as session:
-        query = select(Source).where(
-            or_(Source.is_active.is_(True), reprobe), Source.feed_url.is_not(None)
+        query = (
+            select(Source)
+            .options(defer(Source.ratings_note))  # long, and only the site shows it
+            .where(or_(Source.is_active.is_(True), reprobe), Source.feed_url.is_not(None))
         )
         if only_slugs:
             query = query.where(Source.slug.in_(only_slugs))
@@ -486,7 +494,7 @@ def ingest_all(
     for snap, started, result in results:
         try:
             with session_factory() as session, session.begin():
-                source = session.get(Source, snap.id)
+                source = session.get(Source, snap.id, options=[defer(Source.ratings_note)])
                 if source is None:
                     continue
                 source_stats = store_fetch_result(

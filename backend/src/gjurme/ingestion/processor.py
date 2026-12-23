@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from gjurme.config import Settings
 from gjurme.db.models import Article, FeedItem, Source
@@ -578,7 +578,9 @@ def process_pending(
     """Process pending raw items in batches; commits after each batch."""
     stats = ProcessStats()
     tz = ZoneInfo(settings.timezone)
-    sources: dict[int, Source] = {s.id: s for s in session.scalars(select(Source))}
+    sources: dict[int, Source] = {
+        s.id: s for s in session.scalars(select(Source).options(defer(Source.ratings_note)))
+    }
     while stats.processed < max_items:
         items = list(
             session.scalars(

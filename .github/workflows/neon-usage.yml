@@ -1,0 +1,41 @@
+# Neon's free plan stops the database, and with it the site, once a month's compute or transfer
+# is used up; from 20 December 2026 the site had no news for that reason (ADR-038). Once a day
+# this asks Neon how much is used, and fails, so GitHub e-mails the owner, at 70 % of a limit or
+# when the month's pace would reach it. It asks Neon's API, not the database: it wakes nothing,
+# and it still answers when the database is already stopped.
+#
+# It needs the secrets NEON_API_KEY and NEON_PROJECT_ID (docs/NISJA.md, B7); without them it
+# only says so.
+name: Neon usage
+
+on:
+  schedule:
+    - cron: "37 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  usage:
+    if: vars.FREE_HOSTING == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+      - name: Compute and transfer used this month
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+          NEON_WARN_PERCENT: ${{ vars.NEON_WARN_PERCENT || '70' }}
+        run: uv run gjurme neon-usage

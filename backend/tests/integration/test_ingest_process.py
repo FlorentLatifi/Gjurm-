@@ -268,6 +268,42 @@ def test_next_pages_stop_at_the_limit_and_a_missing_page_is_no_failure(
         assert src is not None and src.consecutive_failures == 0
 
 
+def test_new_and_changed_items_are_counted_apart_from_known_ones(
+    db, settings, make_fetcher
+) -> None:
+    with db() as s, s.begin():
+        add_source(s, "src", "https://src.example.com/feed/")
+        add_source(s, "other", "https://other.example.com/feed/")
+
+    def items(*titles: str) -> bytes:
+        return rss(
+            [
+                {
+                    "title": title,
+                    "link": f"https://src.example.com/{n}",
+                    "guid": f"g{n}",
+                    "pubDate": "Tue, 01 Dec 2026 10:00:00 +0000",
+                }
+                for n, title in enumerate(titles)
+            ]
+        )
+
+    body = {"v": items("Lajmi i parë i ditës", "Lajmi i dytë i ditës")}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=body["v"])
+
+    fetcher = make_fetcher(handler)
+    first = ingest_all(db, fetcher, settings).sources
+    # the same guids at two outlets are two outlets' items
+    assert [(x.items_new, x.items_changed) for x in first] == [(2, 0), (2, 0)]
+    body["v"] = items("Lajmi i parë i ditës", "Lajmi i dytë, i korrigjuar", "Lajmi i tretë")
+    second = ingest_all(db, fetcher, settings).sources
+    assert [(x.items_new, x.items_changed) for x in second] == [(1, 1), (1, 1)]
+    with db() as s:
+        assert _count(s, FeedItem) == 6
+
+
 def test_changed_item_is_requeued(db, settings, make_fetcher) -> None:
     with db() as s, s.begin():
         add_source(s, "src", "https://src.example.com/feed/")
