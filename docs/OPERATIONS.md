@@ -127,7 +127,7 @@ The workflow's *task: backup* also works, but `pg_dump` receives the whole datab
 
 ### The free database stopped ("exceeded the quota")
 
-Neon stops the database when a month's compute (100 CU-hours) or transfer (5 GB) is used up. The API answers 500 and every pipeline run fails until the period ends; nothing is lost, and the news of those days that is still in the outlets' feeds is read afterwards.
+Neon stops the database when a month's compute (100 CU-hours) or transfer (5 GB) is used up. The API answers 503 `database_unavailable`, readers see a notice in place of the news ([ADR-039](DECISIONS.md#adr-039-say-that-the-database-is-down)), and every pipeline run fails until the period ends; nothing is lost, and the news of those days that is still in the outlets' feeds is read afterwards.
 
 1. Neon → *Usage*: which limit was reached, and when the period ends.
 2. Then one of:

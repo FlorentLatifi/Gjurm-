@@ -1,9 +1,8 @@
-import { Suspense, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { SiteNotice, StatusPill } from "@/features/system";
 import { formatToday } from "@/shared/lib/format";
-import { LoadingBlock } from "@/ui/States";
 
 import { RouteError } from "./RouteError";
 import { LanguageToggle } from "./LanguageToggle";
@@ -45,14 +44,12 @@ const MORE: NavItem[] = [
   { to: "/status", label: "status" },
 ];
 
-/** The current page, isolated: its error or its loading state never replaces the shell. */
+/** The current page, isolated: its error never replaces the shell (nor its loading: router.tsx). */
 function RoutePage() {
   const { pathname } = useLocation();
   return (
     <RouteError key={pathname}>
-      <Suspense fallback={<LoadingBlock height={320} label={t("Loading page")} />}>
-        <Outlet />
-      </Suspense>
+      <Outlet />
     </RouteError>
   );
 }

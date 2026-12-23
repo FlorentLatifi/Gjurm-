@@ -134,6 +134,9 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: (id) => {
+            // on every page: kept in one file, or a page that needs only part of it (the outage
+            // notice) splits it, and every reader pays for the extra file
+            if (/\/src\/shared\/(i18n|api|query)\//.test(id)) return "shared";
             if (id.includes("node_modules/recharts") || id.includes("node_modules/d3-")) return "recharts";
             // exact package names: react-redux and use-sync-external-store belong to Recharts
             if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return "react";

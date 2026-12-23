@@ -47,7 +47,7 @@ export function SourceProfilePage() {
   );
   if (missing) return <NotFoundState title={t("Outlet not found")}>{t("GJURMË does not follow this outlet.")}</NotFoundState>;
   if (query.isPending) return <LoadingBlock height={320} />;
-  if (query.isError || !p) return <ErrorState error={query.error} />;
+  if (!p) return <ErrorState error={query.error} />;
   const href = safeHref(p.homepage_url);
   const rated = p.bias !== "unrated" || p.factuality !== "unrated";
 
