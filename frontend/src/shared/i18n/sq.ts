@@ -134,9 +134,12 @@ export const sq: Record<string, string> = {
   "Coverage by ownership": "Mbulimi sipas pronësisë",
   "Coverage by factuality": "Mbulimi sipas faktualitetit",
   "Split coverage by": "Ndaje mbulimin sipas",
-  "Blindspot: few left-leaning outlets covered this": "Pikë e verbër: pak media të majta e raportuan",
-  "Blindspot: few right-leaning outlets covered this": "Pikë e verbër: pak media të djathta e raportuan",
-  "Blindspot: no outlet from {country} covered this": "Pikë e verbër: asnjë media nga {country} nuk e raportoi",
+  "Blindspot: few of the {n} left-leaning outlets we follow covered this":
+    "Pikë e verbër: pak nga {n} mediat e majta që ndjekim e raportuan",
+  "Blindspot: few of the {n} right-leaning outlets we follow covered this":
+    "Pikë e verbër: pak nga {n} mediat e djathta që ndjekim e raportuan",
+  "Blindspot: none of the {n} outlets we follow in {country} covered this":
+    "Pikë e verbër: asnjë nga {n} mediat që ndjekim nga {country} nuk e raportoi",
   "No coverage data": "Pa të dhëna për mbulimin",
 
   // --- analysis labels -------------------------------------------------------------------
@@ -332,8 +335,8 @@ export const sq: Record<string, string> = {
   "Blindspot type": "Lloji i pikës së verbër",
   All: "Të gjitha",
   "Left and right blindspots": "Pikat e verbra të majta dhe të djathta",
-  "These need outlets with a perspective rating, and none has one yet: ratings are editorial judgements GJURMË publishes only with their basis.":
-    "Këto kërkojnë media me vlerësim këndvështrimi, dhe ende asnjë nuk ka: vlerësimet janë gjykime redaksionale që GJURMË i publikon vetëm bashkë me bazën e tyre.",
+  "Not enough outlets to judge. Rated left: {left}, rated right: {right}. We say that a side missed a story only when we follow at least {min} outlets on that side.":
+    "Mediat nuk mjaftojnë për të gjykuar. Me vlerësim majtas: {left}, djathtas: {right}. Themi se një anë nuk e raportoi një lajm vetëm kur ndjekim të paktën {min} media të asaj ane.",
   "For the left": "Për të majtën",
   "Mostly right-leaning outlets covered these; few or no left-leaning ones.":
     "Këto i raportuan kryesisht media të djathta; pak ose aspak media të majta.",
@@ -628,8 +631,12 @@ export const sq: Record<string, string> = {
   "Latest stories": "Më të rejat",
   "How blindspots work": "Si funksionojnë pikat e verbra",
   "View the blindspot feed": "Shiko të gjitha pikat e verbra",
-  "No outlet in this group covered the story — a blindspot for its readers.":
-    "Asnjë media e këtij grupi nuk e raportoi këtë lajm — një pikë e verbër për lexuesit e tyre.",
+  "When this story began, GJURMË followed no outlet on this side.":
+    "Kur nisi ky lajm, GJURMË nuk ndiqte asnjë media në këtë anë.",
+  "We found no report by the one outlet we follow on this side.":
+    "Nuk gjetëm asnjë artikull nga e vetmja media që ndjekim në këtë anë.",
+  "We found no report by the {n} outlets we follow on this side.":
+    "Nuk gjetëm asnjë artikull nga {n} mediat që ndjekim në këtë anë.",
   "Photo:": "Foto:",
   "Compare headlines": "Krahaso titujt",
 };

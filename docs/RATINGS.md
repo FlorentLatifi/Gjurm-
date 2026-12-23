@@ -39,7 +39,7 @@ Added on 2026-11-18: A2 CNN (AL), ATA (AL, state news agency), Monitor (AL), Kos
 
 **What this means on the site:**
 - **Albania:** stories now show a real left/right split, because three of the five Albanian outlets lean one way or the other.
-- **Kosovo:** almost every outlet is rated center, so Kosovo stories are mostly grey and perspective blindspots are rare. That is the finding, not a gap. In their news headlines, Kosovo's portals mostly report each party's statements and do not frame them. Where they differ is in what they choose to cover and in their opinion pieces, which headlines alone cannot measure. The January review should add opinion pages.
+- **Kosovo:** almost every outlet is rated center, so Kosovo stories are mostly grey. No perspective blindspot is shown for now: with 2 outlets leaning left and 1 right, an empty side says little ([ADR-040](DECISIONS.md#adr-040-a-blindspot-needs-enough-outlets-on-the-side-that-missed-the-story)). That is the finding, not a gap. In their news headlines, Kosovo's portals mostly report each party's statements and do not frame them. Where they differ is in what they choose to cover and in their opinion pieces, which headlines alone cannot measure. The January review should add opinion pages.
 
 ## Method
 

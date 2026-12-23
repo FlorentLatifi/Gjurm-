@@ -1,4 +1,4 @@
-import type { BiasGroup, BiasRating, Coverage, FactualityRating, OwnershipType } from "@/shared/api/types";
+import type { BiasGroup, BiasRating, Blindspot, Coverage, FactualityRating, OwnershipType } from "@/shared/api/types";
 import { labels, t } from "@/shared/i18n";
 
 /**
@@ -175,11 +175,6 @@ export function leadingSegment(parts: Segment[]): { segment: Segment; share: num
   return { segment, share: segment.value / total };
 }
 
-/** True when no outlet in these stories has a perspective rating yet. */
-export function noneRated(coverages: Coverage[]): boolean {
-  return coverages.every((c) => c.bias.left + c.bias.center + c.bias.right === 0);
-}
-
 export const LENSES: Lens[] = ["perspective", "region", "ownership", "factuality"];
 
 /**
@@ -196,11 +191,17 @@ export function availableLenses(coverages: Coverage[]): Lens[] {
   });
 }
 
-export function blindspotLabel(b: { kind: string; missing: string }): string {
-  if (b.kind === "perspective") {
-    return b.missing === "left"
-      ? t("Blindspot: few left-leaning outlets covered this")
-      : t("Blindspot: few right-leaning outlets covered this");
+/** What a story's blindspot claims, with the number of outlets the claim rests on (ADR-040). */
+export function blindspotLabel({ kind, missing, followed: n }: Blindspot): string {
+  if (kind === "perspective") {
+    return missing === "left"
+      ? t("Blindspot: few of the {n} left-leaning outlets we follow covered this", { n })
+      : t("Blindspot: few of the {n} right-leaning outlets we follow covered this", { n });
   }
-  return t("Blindspot: no outlet from {country} covered this", { country: countryLabel(b.missing) });
+  return t("Blindspot: none of the {n} outlets we follow in {country} covered this", { n, country: countryLabel(missing) });
+}
+
+/** The split in which a story's blindspot shows as an empty slot. */
+export function blindspotLens(blindspots: Blindspot[]): "perspective" | "region" {
+  return blindspots.some((b) => b.kind === "perspective") ? "perspective" : "region";
 }

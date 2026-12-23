@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (blindspots, 2026-12-23)
+- **No blindspot is claimed without the outlets to support it** ([ADR-040](docs/DECISIONS.md#adr-040-a-blindspot-needs-enough-outlets-on-the-side-that-missed-the-story)). Story pages called every empty side "a blindspot for its readers": on 228 of 229 real stories, none of them backed by the site's own rule. An empty side now says how many outlets were looked at. A side or a country is called a blindspot only when at least 3 of its outlets were followed when the story began, and says how many. The Blindspot page explains why it cannot judge left and right yet (2 and 1 outlets) in place of two columns that could never fill.
+- API: `followed` on each blindspot, on a story and on `/stories/blindspots`, which also has `min_followed`.
+- Demo: two more fictional outlets, so that three lean each way.
+
 ### Fixed (outages, 2026-12-23)
 - **Readers are told when the database is down** ([ADR-039](docs/DECISIONS.md#adr-039-say-that-the-database-is-down)). In place of an empty page and repeated red boxes, one notice says what is wrong, that it is not the reader's connection, and that the page shows the news again by itself. What the CDN or the browser still holds stays readable under one line. The API answers 503 `database_unavailable` with `Retry-After` instead of 500, and the app no longer asks three times. A line above every page says when new stories have stopped coming in. The uptime monitor names the cause.
 

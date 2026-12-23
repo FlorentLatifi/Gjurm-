@@ -100,7 +100,8 @@ export function AboutSq({ topics, status }: AboutProps) {
         <li><strong>Pikë e verbër</strong>: të paktën 3 media të vlerësuara e raportuan lajmin, 60% ose
           më shumë prej tyre nga njëra anë dhe jo më shumë se 15% nga ana tjetër — ose lajmi ka të bëjë
           me një shtet (të përmendur në të paktën gjysmën e artikujve të analizuar) mediat e të cilit
-          nuk e raportuan.</li>
+          nuk e raportuan. Për të dyja duhen të paktën 3 media të ndjekura në anën ose në shtetin që nuk
+          e raportoi: me më pak, zgjedhja e një medie do të dukej si zgjedhje e gjithë anës.</li>
         <li><strong>Raportuar së pari</strong> është media me kohën më të hershme të publikimit ndër
           artikujt e lajmit, sipas burimeve RSS. Një burim pa kohë të përdorshme jep vetëm çastin kur
           artikulli u pa për herë të parë: kur raportimi i një medie tjetër ka kohë të tillë brenda
