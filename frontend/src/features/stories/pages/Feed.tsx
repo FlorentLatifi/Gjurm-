@@ -125,7 +125,7 @@ export default function StoriesPage() {
           </h2>
           {stories.isPending ? (
             <LoadingBlock height={480} label={t("Loading {title}", { title: t("Stories") })} />
-          ) : stories.isError ? (
+          ) : stories.isLoadingError ? (
             <ErrorState error={stories.error} onRetry={() => void stories.refetch()} />
           ) : !items.length ? (
             <EmptyState>
@@ -160,7 +160,7 @@ export default function StoriesPage() {
             </div>
             {blind.isPending ? (
               <LoadingBlock height={240} />
-            ) : blind.isError ? (
+            ) : blind.isLoadingError ? (
               <ErrorState error={blind.error} onRetry={() => void blind.refetch()} />
             ) : blind.data?.items.length ? (
               <div className="blindspot-list">
@@ -191,7 +191,7 @@ export default function StoriesPage() {
               <div className="card__head"><h2 id="latest-heading">{t("Latest stories")}</h2></div>
               {latest.isPending ? (
                 <LoadingBlock height={240} />
-              ) : latest.isError ? (
+              ) : latest.isLoadingError ? (
                 <ErrorState error={latest.error} onRetry={() => void latest.refetch()} />
               ) : (
                 <div className="story-briefs">

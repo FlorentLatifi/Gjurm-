@@ -10,20 +10,32 @@ import { t } from "@/shared/i18n";
 export function StatusPill() {
   const { data } = useStatus();
   if (!data) return null;
-  const colour =
-    data.status === "ok"
+  const stale = isStale(data);
+  const colour = stale
+    ? "var(--status-critical)"
+    : data.status === "ok"
       ? "var(--status-good)"
-      : data.status === "degraded"
-        ? "var(--status-warning)"
-        : "var(--status-critical)";
+      : "var(--status-warning)";
   const text =
-    data.status === "stale" ? t("Data not updating") : t("Updated {when}", { when: formatRelative(data.last_success_at) });
+    stale ? t("Data not updating") : t("Updated {when}", { when: formatRelative(data.last_success_at) });
   return (
     <Link to="/status" className="status-pill" title={`${t("Pipeline status")}: ${text}`}>
       <span className="dot" style={{ background: colour }} aria-hidden="true" />
       <span className="status-pill__text">{text}</span>
     </Link>
   );
+}
+
+/** The API's "stale" (150 minutes without a run) plus the 30 a copy of its answer may be old. */
+const STALE_MS = 180 * 60_000;
+
+/**
+ * Whether new stories have stopped coming in. The age is computed here too: while the database
+ * is down, the CDN goes on serving the last status, which still says "ok" (20 December 2026).
+ */
+export function isStale(status: PublicStatus, now = Date.now()): boolean {
+  if (status.status === "stale") return true;
+  return status.last_success_at !== null && now - Date.parse(status.last_success_at) > STALE_MS;
 }
 
 interface Notice {
@@ -40,6 +52,15 @@ export function noticeFor(status: PublicStatus | undefined): Notice | null {
       label: t("Demo dataset."),
       text: t("Fictional outlets (“… Demo”) and invented names, so the product can be explored without live data."),
       href: "/about",
+    };
+  }
+  if (isStale(status)) {
+    return {
+      label: t("No new stories are coming in."),
+      text: status.last_success_at
+        ? t("The last ones arrived {when}.", { when: formatRelative(status.last_success_at) })
+        : t("No collection has finished yet."),
+      href: "/status",
     };
   }
   const { mode, rule_based_share, front_page } = status.analysis;

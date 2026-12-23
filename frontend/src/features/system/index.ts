@@ -1,2 +1,4 @@
 export { statusQuery, taxonomyQuery, useStatus, useTaxonomy } from "./api";
-export { noticeFor, SiteNotice, StatusPill } from "./StatusBanners";
+export { OutageLine, OutagePage } from "./OutageNotice";
+export { useOutage } from "./outage";
+export { isStale, noticeFor, SiteNotice, StatusPill } from "./StatusBanners";

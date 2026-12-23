@@ -226,6 +226,24 @@ test.describe("GJURMË dashboard", () => {
     await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
+  test("a stopped database is explained at once, and the news returns without a reload", async ({ page }) => {
+    await page.route("**/api/v1/**", (route) =>
+      route.fulfill({ status: 503, contentType: "application/json", headers: { "Retry-After": "1800" },
+        body: JSON.stringify({ error: { code: "database_unavailable", message: "The database cannot be reached." } }) }));
+    await page.goto("/");
+    const notice = page.getByRole("region", { name: "The news cannot be shown right now" });
+    await expect(notice.getByRole("alert").getByRole("heading", { level: 1 })).toHaveText("The news cannot be shown right now");
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(notice).toHaveCount(1);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+    await page.unroute("**/api/v1/**");
+    await notice.getByRole("button", { name: "Ask now" }).click();
+    await expect(page.locator(".story-card").first()).toBeVisible();
+    await expect(notice).toHaveCount(0);
+  });
+
   test("theme toggle persists the chosen theme", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("group", { name: "Colour theme" }).getByRole("button", { name: "Dark" }).click();

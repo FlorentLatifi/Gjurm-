@@ -121,7 +121,7 @@ export function EntityPage() {
   const missing = !valid || isNotFound(entity.error);
   useTitle(missing ? t("Not found") : (e?.entity.name ?? t("Name")), undefined, { index: !missing });
   if (missing) return <NotFoundState title={t("Not found")}>{t("No person, organisation or place has this address.")}</NotFoundState>;
-  if (entity.isError) return <ErrorState error={entity.error} onRetry={() => entity.refetch()} />;
+  if (entity.isLoadingError) return <ErrorState error={entity.error} onRetry={() => entity.refetch()} />;
 
   return (
     <>

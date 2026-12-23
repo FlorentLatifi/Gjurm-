@@ -15,8 +15,9 @@ margin, never longer than ``CDN_CACHE_SECONDS``:
   pipeline does not make every reader's request wake the database.
 
 ``stale-while-revalidate`` lets the CDN answer at once from the expired copy while it fetches a
-new one; ``stale-if-error`` keeps the site readable from the CDN for a week if the database is
-unreachable (a free plan's compute suspended until the next month, say).
+new one. ``stale-if-error`` asks for the same for a week when the database is unreachable, but do
+not count on it: on 20 December 2026 Vercel still had a copy 3½ hours after the database
+stopped, and 8½ hours after it did not. What readers see then is ADR-039.
 """
 
 from __future__ import annotations
