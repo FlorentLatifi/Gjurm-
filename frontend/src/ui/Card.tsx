@@ -6,7 +6,8 @@ import { t } from "@/shared/i18n";
 
 interface QueryLike {
   isPending: boolean;
-  isError: boolean;
+  /** Failed with nothing to show; a refetch that fails keeps the content it had. */
+  isLoadingError: boolean;
   isPlaceholderData?: boolean;
   isFetching?: boolean;
   error: unknown;
@@ -54,7 +55,7 @@ export function Card({
 
   let body: ReactNode;
   if (query?.isPending) body = <LoadingBlock height={loadingHeight} label={t("Loading {title}", { title })} />;
-  else if (query?.isError) body = <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  else if (query?.isLoadingError) body = <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   else if (empty) body = <EmptyState>{emptyText ?? t("No data for this period yet.")}</EmptyState>;
   else body = showTable && table ? <div className="table-wrap">{table()}</div> : children();
 
@@ -71,7 +72,7 @@ export function Card({
         </div>
         <div className="card__actions">
           {actions}
-          {table && !query?.isPending && !query?.isError && !empty && (
+          {table && !query?.isPending && !query?.isLoadingError && !empty && (
             <button
               type="button"
               className="btn btn--ghost btn--sm"

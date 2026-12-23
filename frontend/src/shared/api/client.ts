@@ -20,6 +20,11 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
+/** The API answered, but it cannot reach its database: no page can show news (ADR-039). */
+export function isOutage(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "database_unavailable";
+}
+
 export type Params = Record<string, string | number | boolean | string[] | undefined | null>;
 
 export function buildQuery(params: Params = {}): string {

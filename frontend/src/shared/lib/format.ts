@@ -106,6 +106,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   return sq() ? sqDateTime(new Date(iso), TZ) : dateTimeFmt().format(new Date(iso));
 }
 
+/** The hour in Albania, e.g. 16:41; written the same in both languages. */
+export function formatTime(at: number): string {
+  return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ }).format(at);
+}
+
 const rtf = () => cached("relative", (l) => new Intl.RelativeTimeFormat(l, { numeric: "auto" }));
 
 export function formatRelative(iso: string | null | undefined, now: Date = new Date()): string {

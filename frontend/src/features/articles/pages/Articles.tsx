@@ -129,7 +129,7 @@ export function ArticlePage() {
     );
   }
   if (article.isPending) return <LoadingBlock height={300} />;
-  if (article.isError || !a) return <ErrorState error={article.error} />;
+  if (!a) return <ErrorState error={article.error} />;
   const href = safeHref(a.url);
   const summary = summaryFor(a);
 

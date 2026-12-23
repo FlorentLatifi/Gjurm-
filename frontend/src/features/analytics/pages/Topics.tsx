@@ -97,7 +97,7 @@ export function TopicPage() {
   const description = tp ? localName(tp.description, tp.description_sq) : undefined;
   useTitle(missing ? t("Topic not found") : name, description, { index: !missing });
   if (missing) return <NotFoundState title={t("Topic not found")} />;
-  if (topic.isError) return <ErrorState error={topic.error} onRetry={() => topic.refetch()} />;
+  if (topic.isLoadingError) return <ErrorState error={topic.error} onRetry={() => topic.refetch()} />;
 
   return (
     <>

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-import { ApiError } from "@/shared/api/client";
+import { ApiError, isOutage } from "@/shared/api/client";
 import { getLang, t, tn } from "@/shared/i18n";
 
 export function Skeleton({ height = 16, width = "100%" }: { height?: number; width?: number | string }) {
@@ -17,6 +17,14 @@ export function LoadingBlock({ height = 220, label }: { height?: number; label?:
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  if (isOutage(error)) {
+    // the page already carries the notice (app/router): one explanation, one button
+    return (
+      <div className="state">
+        <p>{t("Not available while the database is down.")}</p>
+      </div>
+    );
+  }
   let message = t("Something went wrong while loading this data.");
   if (error instanceof ApiError) {
     if (error.code === "rate_limited") {
