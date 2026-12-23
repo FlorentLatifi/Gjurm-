@@ -36,7 +36,7 @@ jobs:
           ok()   { echo "✅ $1"; echo "| ✅ | $1 |" >> "$GITHUB_STEP_SUMMARY"; }
           bad()  { echo "::error::$1"; echo "| ❌ | $1 |" >> "$GITHUB_STEP_SUMMARY"; failed=1; }
           warn() { echo "::warning::$1"; echo "| ⚠️ | $1 |" >> "$GITHUB_STEP_SUMMARY"; }
-          get()  { curl -sS --retry 3 --retry-delay 5 --max-time 30 "$@"; }
+          get()  { curl -sS --retry 3 --retry-delay 5 --retry-max-time 60 --max-time 30 "$@"; }
           printf '## Launch check: %s\n\n| | Check |\n|---|---|\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
 
           # 1. The page and its security headers

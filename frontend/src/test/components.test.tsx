@@ -26,7 +26,7 @@ function wrap(ui: ReactNode, route = "/") {
   );
 }
 
-const baseQuery = { isPending: false, isError: false, error: null, refetch: vi.fn() };
+const baseQuery = { isPending: false, isLoadingError: false, error: null, refetch: vi.fn() };
 
 describe("Card states", () => {
   it("shows a loading status while pending", () => {
@@ -38,7 +38,7 @@ describe("Card states", () => {
   it("shows API errors with a retry button", async () => {
     const refetch = vi.fn();
     const error = new ApiError(429, "rate_limited", "slow down", 12);
-    wrap(<Card title="Volume" query={{ ...baseQuery, isError: true, error, refetch }}>{() => <p>chart</p>}</Card>);
+    wrap(<Card title="Volume" query={{ ...baseQuery, isLoadingError: true, error, refetch }}>{() => <p>chart</p>}</Card>);
     expect(screen.getByRole("alert")).toHaveTextContent("please wait 12 seconds");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalled();

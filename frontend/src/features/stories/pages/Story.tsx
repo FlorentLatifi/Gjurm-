@@ -118,7 +118,7 @@ export function StoryPage() {
     );
   }
   if (query.isPending) return <LoadingBlock height={320} />;
-  if (query.isError || !s) return <ErrorState error={query.error} />;
+  if (!s) return <ErrorState error={query.error} />;
   // A story merged into another one answers with that story: show it under its own URL.
   if (s.id !== id) return <Navigate to={`/stories/${s.id}`} replace />;
   // none when the outlets' times cannot tell who was first (an estimated time close to the earliest)

@@ -20,6 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_client import CollectorRegistry
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
@@ -41,6 +42,7 @@ from gjurme.api.security import (
     rate_key,
 )
 from gjurme.config import Settings, get_settings
+from gjurme.db.outage import outage_retry_after
 from gjurme.logging_setup import configure_logging, request_id_var
 
 log = logging.getLogger("gjurme.api")
@@ -284,6 +286,25 @@ def create_app(
             "overloaded",
             "Busy computing other responses — retry shortly.",
             headers={"Retry-After": "5"},
+        )
+
+    @app.exception_handler(OperationalError)
+    async def database_error(request: Request, exc: OperationalError) -> JSONResponse:
+        """No database: say so, and when to ask again. 503 with Retry-After also tells a search
+        engine to come back later, where a 500 counts against the page."""
+        retry_after = outage_retry_after(exc)
+        if retry_after is None:
+            return await unhandled(request, exc)
+        # one line: the traceback says nothing more, and an outage repeats it for every request
+        log.error(
+            "database unavailable",
+            extra={"path": request.url.path, "retry_after": retry_after},
+        )
+        return _error(
+            503,
+            "database_unavailable",
+            "The database cannot be reached. The site shows the news again once it answers.",
+            headers={"Retry-After": str(retry_after)},
         )
 
     @app.exception_handler(Exception)
