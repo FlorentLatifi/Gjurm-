@@ -97,6 +97,11 @@ export function AboutSq({ topics, status }: AboutProps) {
           ndajnë sipas këndvështrimit, rajonit (ku e ka selinë), pronësisë ose faktualitetit të
           medias. Titulli që shfaqet për një lajm është ai me formulimin më të afërt me të gjithë të
           tjerët.</li>
+        <li><strong>Më të raportuarat</strong> i rendit lajmet sipas numrit të mediave që i kanë
+          raportuar, dhe një lajm më i vjetër humbet peshë me çdo orë. Kur një ngjarje e mbush faqen,
+          një lajm pret për një faqe tjetër sa kohë që dy lajme të ngjashme janë mbi të. Ngjashmëria
+          gjykohet nga fjalët dhe mund të jetë e gabuar. Asnjë lajm nuk hiqet, dhe “Më të rejat”,
+          temat e kërkimet nuk rirenditen kurrë.</li>
         <li><strong>Pikë e verbër</strong>: të paktën 3 media të vlerësuara e raportuan lajmin, 60% ose
           më shumë prej tyre nga njëra anë dhe jo më shumë se 15% nga ana tjetër — ose lajmi ka të bëjë
           me një shtet (të përmendur në të paktën gjysmën e artikujve të analizuar) mediat e të cilit

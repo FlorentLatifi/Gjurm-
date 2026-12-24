@@ -149,6 +149,10 @@ Settings are `STORY_SIMILARITY_THRESHOLD` / `STORY_MEMBER_SIMILARITY_THRESHOLD` 
 
 **Adding a sample.** Run the *Source validation* workflow by hand with `story_sample` ticked (it also prints the sample on pushes that change the clustering), copy the JSON between `STORIES_SAMPLE_BEGIN` and `STORIES_SAMPLE_END` from the *Story evaluation sample* step (or take `stories-sample.json` from the run's artifact) into `tests/fixtures/stories/live-YYYY-MM-DD.json`, drop the `story` field (the clustering's own answer, a starting point only), add `event` labels, and add an `about` line. The workflow analyses every article with the keyword rules, as production does sooner or later. Samples from different days and hours matter more than one big sample: one evening is dominated by its two or three big events. Every sample counts in `gjurme stories-eval` and in `test_live_sample_scores_with_the_default_settings`, which fails when a change lowers precision or recall on them below the numbers recorded in [ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings).
 
+## The front page against labelled days
+
+`backend/tests/fixtures/front/` holds five real front pages: the 60 best-ranked stories of a moment, each with its outlets' count, its reports (headline and the excerpt's content words, never its text) and the `events` it belongs to, labelled by hand (`maybe` where it could be argued either way). `tests/unit/test_spread.py` checks on them that one event no longer fills the top 20, that only stories of that event leave it, that the lead stays, that no story is lost and that the top 20 of ordinary days does not change ([ADR-041](DECISIONS.md#adr-041-one-event-may-not-fill-the-front-page)). When a new flood comes, add its page before touching a limit in `stories/spread.py`.
+
 ## Performance
 
 **Question:** does the analytics API stay fast after a year of data at the upper design volume (1,000 articles/day)?

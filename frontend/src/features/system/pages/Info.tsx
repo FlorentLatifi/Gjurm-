@@ -105,6 +105,11 @@ function AboutEn({ topics, status }: AboutProps) {
         <li><strong>Coverage bars</strong> count each outlet once per story and split them by the
           outlet’s perspective, region (where it is based), ownership or factuality. The headline
           shown for a story is the one whose wording is closest to all the others.</li>
+        <li><strong>Most covered</strong> ranks stories by how many outlets reported them, and an older
+          story loses weight by the hour. When one event fills the page, a story waits for a later
+          page while two stories like it stand above it. The likeness is judged by their words and
+          can be wrong. No story is removed, and “Latest”, topics and searches are never
+          reordered.</li>
         <li><strong>Blindspot</strong>: at least 3 rated outlets covered a story, 60% or more of them
           from one side and at most 15% from the other — or the story is about a country (named in
           at least half of its analysed articles) whose own outlets did not report it. Both need at

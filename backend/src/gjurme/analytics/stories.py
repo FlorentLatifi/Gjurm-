@@ -38,6 +38,7 @@ from gjurme.analytics.queries import (
 )
 from gjurme.ingestion.normalize import normalize_key
 from gjurme.sources.ratings import bias_group
+from gjurme.stories.spread import POOL, spread
 
 BLINDSPOT_MIN_RATED = 3
 BLINDSPOT_DOMINANT_SHARE = 0.6
@@ -68,6 +69,10 @@ STORY_SORTS = {
     ),
     "latest": "agg.last_at DESC, agg.story_id DESC",
 }
+
+# One event may not fill the front page (stories/spread.py, ADR-041). Measured on the feed's three
+# days; a longer range answers "what was covered most", where a big event's place is the answer.
+SPREAD_MAX_DAYS = 7
 
 BLINDSPOT_METHOD = (
     f"Perspective blindspot: at least {BLINDSPOT_MIN_RATED} rated outlets covered the story, "
@@ -145,6 +150,14 @@ _HEADS_SQL = """
 """
 # The keyword rules store a placeholder, not a summary (enrichment/providers.py).
 _NO_SUMMARY = "[headline"
+
+# What ``spread`` compares: headlines and the first words of the excerpts (internal: they never
+# leave the server). It reads 40 words, which 400 characters hold.
+_REPORTS_SQL = """
+    SELECT a.story_id, a.title, left(a.excerpt, 400) AS opening
+    FROM core.articles a WHERE a.story_id = ANY(:ids) AND NOT a.is_hidden
+    ORDER BY a.story_id, a.published_at, a.id
+"""
 
 _MEMBERS_SQL = """
     SELECT a.story_id, a.id, a.title, a.url, a.published_at, a.published_at_estimated,
@@ -362,7 +375,18 @@ def list_stories(
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[int, list[dict[str, Any]]]:
-    """Stories that started in the range, with their coverage (newest-first or biggest-first)."""
+    """Stories that started in the range, with their coverage (newest-first or biggest-first).
+
+    Biggest-first, one event may not fill the page (``spread``). A reader who asked for a topic or
+    searched for a word wants all of it, so those lists stay as ranked.
+    """
+    spread_out = (
+        sort == "top"
+        and not topic
+        and not q
+        and (rng.end - rng.start).days < SPREAD_MAX_DAYS
+        and offset < POOL
+    )
     aggs = _rows(
         session,
         _PAGE_SQL.format(order=STORY_SORTS[sort]),
@@ -372,12 +396,23 @@ def list_stories(
             "country": country,
             "key": normalize_key(q) if q else None,
             "min_sources": min_sources,
-            "limit": limit,
-            "offset": offset,
+            # the order depends on the whole pool, so every page of it starts from the same one
+            "limit": max(POOL, offset + limit) if spread_out else limit,
+            "offset": 0 if spread_out else offset,
         },
     )
     total = int(aggs[0]["total"]) if aggs else 0
+    if spread_out:
+        aggs = [*_spread(session, aggs[:POOL]), *aggs[POOL:]][offset : offset + limit]
     return total, _summaries(session, aggs)
+
+
+def _spread(session: Session, aggs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``aggs`` in the order in which to show them (``gjurme.stories.spread``)."""
+    reports: dict[int, list[tuple[str, str | None]]] = {a["story_id"]: [] for a in aggs}
+    for r in _rows(session, _REPORTS_SQL, {"ids": list(reports)}):
+        reports[r["story_id"]].append((r["title"], r["opening"]))
+    return [aggs[i] for i in spread([reports[a["story_id"]] for a in aggs])]
 
 
 # Stories that may be blindspots: the rules of ``blindspots_of`` applied in SQL, so every story
