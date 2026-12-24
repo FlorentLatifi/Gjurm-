@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (front page, 2026-12-24)
+- **One event may not fill the front page** ([ADR-041](docs/DECISIONS.md#adr-041-one-event-may-not-fill-the-front-page)). On 16 December ten of the top 20 stories came from one session of Kosovo's Assembly. A story now waits for a later page while two stories like it stand above it, but only when an event floods the page. On the real front pages of three flooded days the most from one event falls from 10 to 5, 6 to 4 and 5 to 2; the lead stays, no story is lost, and the top 20 of the 17 other moments checked is unchanged. "Latest", topics, searches and ranges over 7 days are never reordered. The method page explains it.
+
 ### Fixed (blindspots, 2026-12-23)
 - **No blindspot is claimed without the outlets to support it** ([ADR-040](docs/DECISIONS.md#adr-040-a-blindspot-needs-enough-outlets-on-the-side-that-missed-the-story)). Story pages called every empty side "a blindspot for its readers": on 228 of 229 real stories, none of them backed by the site's own rule. An empty side now says how many outlets were looked at. A side or a country is called a blindspot only when at least 3 of its outlets were followed when the story began, and says how many. The Blindspot page explains why it cannot judge left and right yet (2 and 1 outlets) in place of two columns that could never fill.
 - API: `followed` on each blindspot, on a story and on `/stories/blindspots`, which also has `min_followed`.
