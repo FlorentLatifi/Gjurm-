@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from gjurme.analytics.stories import FollowedOutlet, followed_on
 from gjurme.api.app import create_app
 from gjurme.config import Settings
-from gjurme.db.models import Article, Source, Story
+from gjurme.db.models import Article, Source, Story, Topic
 from gjurme.enrichment.schema import EnrichmentOutput
 from gjurme.enrichment.service import apply_output
 from gjurme.ingestion.normalize import normalize_key, sha256_hex
@@ -1244,3 +1244,130 @@ def test_no_first_reporter_when_the_times_cannot_tell(
     for slug, expected in (("majtas", 0), ("qendra", 0), ("tirana", 1)):
         profile = client.get(f"/api/v1/sources/{slug}", params={"days": 3}).json()
         assert profile["first_reports"] == expected, slug
+
+
+# ------------------------------------------------------------------------------------------------
+# One event may not fill the front page (ADR-041)
+# ------------------------------------------------------------------------------------------------
+POWER = [  # one event: eight stories that share its words, from the most to the least covered
+    "Reduktimet e rrymës, operatori fik dy njësi të termocentralit",
+    "Reduktimet e rrymës godasin bizneset, termocentrali jashtë pune",
+    "Termocentrali ndalet, reduktimet e rrymës zgjasin edhe sonte",
+    "Opozita për reduktimet e rrymës: termocentrali u la pas dore",
+    "Kryetari i komunës: reduktimet e rrymës lanë shkollat ftohtë, termocentrali fajtor",
+    "Ministrja viziton termocentralin, premton fund të reduktimeve të rrymës",
+    "Spitali punon me gjeneratorë gjatë reduktimeve të rrymës nga termocentrali",
+    "Ekspertët: termocentrali i vjetër, reduktimet e rrymës do të kthehen",
+]
+OTHERS = [
+    "Zjarr në një banesë në Prizren, dy të lënduar",
+    "Futbollisti Muriqi shënon dy gola ndaj Barcelonës",
+    "Prokuroria ngre aktakuzë për kontrabandë cigaresh",
+    "Festivali i filmit hapet me një dokumentar për Shkodrën",
+    "Dy makina përplasen në autostradë, rruga e bllokuar",
+    "Universiteti hap konkursin për bursat e studentëve",
+    "Moti me borë, meteorologët japin parashikimin për fundjavën",
+    "Gjykata liron ish-drejtorin e doganës me kusht",
+    "Arkeologët zbulojnë një mozaik antik pranë Ulpianës",
+    "Çmimi i naftës bie, kompanitë njoftojnë tarifat",
+    "Boksierja fiton medaljen e artë në kampionat",
+    "Biblioteka Kombëtare dixhitalizon dorëshkrimet e vjetra",
+    "Fermerët protestojnë para ministrisë për subvencionet",
+    "Aeroporti shton linja të reja për verën",
+    "Mjekët paralajmërojnë për shpërthim të gripit te fëmijët",
+    "Trupa e baletit niset në turne nëpër Evropë",
+]
+
+
+@pytest.fixture
+def flooded(db: sessionmaker[Session], settings: Settings) -> dict[str, list[int]]:
+    """Eight stories of one event, each covered by more outlets than sixteen unrelated ones."""
+    out: dict[str, list[int]] = {"power": [], "others": []}
+    with db() as s, s.begin():
+        src = [rated_source(s, slug) for slug in OUTLETS]
+        politics = s.scalar(select(Topic.id).where(Topic.slug == "politics"))
+        for kind, titles, outlets in (("power", POWER, 5), ("others", OTHERS, 2)):
+            for i, title in enumerate(titles):
+                at = NOW - timedelta(minutes=60 + i)
+                story = Story(
+                    first_published_at=at,
+                    last_published_at=at,
+                    published_date=at.astimezone(TZ).date(),
+                    primary_topic_id=politics,
+                )
+                s.add(story)
+                s.flush()
+                out[kind].append(story.id)
+                for source in src[:outlets]:
+                    art = article(s, source, title, at)
+                    s.execute(update(Article).where(Article.id == art).values(story_id=story.id))
+    return out
+
+
+def feed(client: TestClient, **params: Any) -> list[int]:
+    query = {"days": 3, "min_sources": 2, "page_size": 50, **params}
+    return [i["id"] for i in client.get("/api/v1/stories", params=query).json()["items"]]
+
+
+def test_one_event_does_not_fill_the_front_page(
+    client: TestClient, flooded: dict[str, list[int]]
+) -> None:
+    order = feed(client)
+    power = set(flooded["power"])
+    # its two best-covered stories lead, as ranked; the others wait until 20 stories have passed
+    assert order[:2] == flooded["power"][:2]
+    assert sum(i in power for i in order[:18]) == 2
+    # nothing is lost or shown twice, and the unrelated stories keep their own order
+    assert sorted(order) == sorted(flooded["power"] + flooded["others"])
+    assert [i for i in order if i not in power] == flooded["others"]
+
+
+def test_pages_of_the_front_page_neither_repeat_nor_skip_a_story(
+    client: TestClient, flooded: dict[str, list[int]]
+) -> None:
+    whole = feed(client)
+    for size in (5, 7, 15):
+        pages = [feed(client, page_size=size, page=p) for p in range(1, 25 // size + 2)]
+        assert [i for page in pages for i in page] == whole, size
+
+
+def test_stories_beyond_the_ones_looked_at_follow_as_ranked(
+    client: TestClient, flooded: dict[str, list[int]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("gjurme.analytics.stories.POOL", 12)
+    whole = feed(client)
+    assert set(whole[:12]) == {*flooded["power"], *flooded["others"][:4]}
+    assert whole[12:] == flooded["others"][4:]
+    pages = [feed(client, page_size=7, page=p) for p in range(1, 5)]
+    assert [i for page in pages for i in page] == whole
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [{"topic": "politics"}, {"q": "të"}, {"days": 30}],
+    ids=["a topic", "a search", "a month"],
+)
+def test_a_reader_who_asks_for_the_event_gets_all_of_it(
+    client: TestClient, flooded: dict[str, list[int]], asked: dict[str, Any]
+) -> None:
+    order = feed(client, **asked)
+    assert order[: len(POWER)] == flooded["power"]
+    assert len(order) > len(POWER) + 2  # other stories were there to be put between them
+
+
+def test_latest_is_never_reordered(client: TestClient, flooded: dict[str, list[int]]) -> None:
+    body = client.get(
+        "/api/v1/stories", params={"days": 3, "min_sources": 2, "sort": "latest", "page_size": 50}
+    ).json()
+    times = [i["last_published_at"] for i in body["items"]]
+    assert times == sorted(times, reverse=True)
+    assert body["total"] == len(POWER) + len(OTHERS)
+
+
+def test_the_api_never_shows_the_words_the_order_was_made_from(
+    db: sessionmaker[Session], client: TestClient, flooded: dict[str, list[int]]
+) -> None:
+    with db() as s, s.begin():
+        s.execute(update(Article).values(excerpt="Fjali e brendshme e botuesit"))
+    text_ = client.get("/api/v1/stories", params={"days": 3, "min_sources": 2}).text
+    assert "Fjali e brendshme" not in text_
