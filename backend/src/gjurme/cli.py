@@ -743,6 +743,25 @@ def entities_cleanup(
         _echo_json(cleanup_entities(s, apply=apply, show=show))
 
 
+@app.command("topics-relabel")
+def topics_relabel(
+    days: Annotated[int, typer.Option(help="Articles published in the last N days")] = 35,
+    apply: Annotated[bool, typer.Option(help="Make the changes (default: report only)")] = False,
+    show: Annotated[int, typer.Option(help="Changed articles to list in the report")] = 20,
+) -> None:
+    """Apply the current topic rules to articles the keyword rules analysed before they changed
+    (ADR-046), and give their stories the new topic. Articles a model analysed stay as they are."""
+    settings = _settings()
+    from zoneinfo import ZoneInfo
+
+    from gjurme.enrichment.relabel import relabel_topics
+
+    factory = _session_factory()
+    with _pipeline_lock(factory), factory() as s:
+        tz = ZoneInfo(settings.timezone)
+        _echo_json(relabel_topics(s, tz, days=days, apply=apply, examples=show))
+
+
 @app.command("dedup-revisions")
 def dedup_revisions(
     days: Annotated[int, typer.Option(help="Articles published in the last N days")] = 30,

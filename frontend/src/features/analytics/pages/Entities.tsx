@@ -57,7 +57,7 @@ export function EntitiesPage() {
       <div className="page-head">
         <div>
           <h1>{t("People, organisations & places")}</h1>
-          <p>{t("Names extracted by the AI and checked against the headline text (names the text does not contain are discarded).")}</p>
+          <p>{t("Names found by an AI model or by keyword rules. A name the headline and its excerpt do not contain is discarded.")}</p>
         </div>
       </div>
       <FilterBar />

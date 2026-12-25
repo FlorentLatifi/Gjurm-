@@ -337,7 +337,7 @@ def source_profile(
     "/articles",
     response_model=Page[ArticleSummary],
     tags=["articles"],
-    summary="Search and filter articles (metadata + AI analysis, links to originals)",
+    summary="Search and filter articles (metadata + analysis, links to originals)",
 )
 def list_articles(
     request: Request,

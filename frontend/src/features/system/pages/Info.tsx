@@ -47,14 +47,13 @@ function AboutEn({ topics, status }: AboutProps) {
           different outlets are kept — each outlet’s coverage counts — and linked as the same story.</li>
       </ul>
 
-      <h2 id="analysis">2. AI analysis</h2>
+      <h2 id="analysis">2. Automatic analysis</h2>
       {status && status.analysis.mode !== "ai" && status.analysis.mode !== "none" && (
         <p className="banner" role="note">
           <strong>Current mode:</strong>{" "}
           {status.analysis.mode === "rules" ? "all" : `${Math.round((status.analysis.rule_based_share ?? 0) * 100)}% of`}{" "}
-          recent articles were analysed by <em>keyword rules</em> instead of the language model described
-          below: topics and tone come from lists of Albanian keywords, names from capitalised words,
-          and there is no summary. This is much less accurate. Every article page says which method was used.
+          recent articles were analysed by <em>keyword rules</em> instead of the language model, as
+          described below. This is less accurate. Every article page says which method was used.
           {status.analysis.mode === "mixed" && status.analysis.front_page.ai_share !== null && (
             <>
               {" "}The model gets the stories on the front page (two or more outlets, last three days) first,
@@ -67,10 +66,16 @@ function AboutEn({ topics, status }: AboutProps) {
         </p>
       )}
       <ul>
-        <li>Each headline + excerpt is analysed by a large language model (each article page names the model) that returns
+        <li>A large language model reads the headline and excerpt (the article’s page names the model) and returns
           a structured record: primary topic (from a fixed list of {topics} topics),
           up to three secondary topics, tone, event type, people/organisations/places, countries, a
           one-sentence English summary and a confidence score.</li>
+        <li>An article no model has read gets its topic, tone and names from <strong>keyword rules</strong>, and
+          no summary. For the topic, the rules look at how the outlet itself filed the article (its section or
+          category) and at telling words in the headline and excerpt. When these say too little, the article
+          gets no topic instead of a guess.</li>
+        <li>A story takes its topic from its articles that a model has read; only when there are none do
+          the keyword rules decide.</li>
         <li>The output is validated against a strict schema. Names that do not appear in the headline or
           excerpt are discarded as likely hallucinations. Failed analyses are retried and logged, never
           silently dropped.</li>
@@ -164,7 +169,7 @@ function AboutEn({ topics, status }: AboutProps) {
 
       <h2>7. Limitations</h2>
       <ul>
-        <li>The AI can misclassify topics or tone, merge or split names (“Kurti” vs “Albin Kurti”), and
+        <li>The analysis can misclassify topics or tone, merge or split names (“Kurti” vs “Albin Kurti”), and
           miss entities. Treat individual labels as indicative; aggregates are more reliable.</li>
         <li>Coverage is limited to the outlets below and to what their feeds expose; high-volume outlets
           weigh more in totals.</li>

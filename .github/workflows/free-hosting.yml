@@ -34,11 +34,13 @@ on:
           entities-report: what entities-merge would change, nothing changed.
           entities-merge: merge entities' case forms, drop outlets' own names (make a safety
           copy first; docs/OPERATIONS.md). revisions-report: one outlet's edited headlines stored
-          twice, nothing changed. revisions-fold: hide them under the article shown."
+          twice, nothing changed. revisions-fold: hide them under the article shown.
+          topics-report: which articles the current keyword rules file elsewhere, nothing
+          changed. topics-relabel: file them there."
         type: choice
         options:
           [pipeline, reanalyse, backup, db-usage, entities-report, entities-merge,
-          revisions-report, revisions-fold]
+          revisions-report, revisions-fold, topics-report, topics-relabel]
         default: pipeline
 
 permissions:
@@ -51,6 +53,7 @@ jobs:
       (github.event.schedule == '11,41 * * * *' || inputs.task == 'pipeline' ||
       inputs.task == 'reanalyse' || inputs.task == 'db-usage' ||
       startsWith(inputs.task, 'entities-') || startsWith(inputs.task, 'revisions-') ||
+      startsWith(inputs.task, 'topics-') ||
       (github.event_name == 'push' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     runs-on: ubuntu-latest
@@ -262,6 +265,14 @@ jobs:
             exit 0
           elif [ "$TASK" = revisions-fold ]; then
             uv run gjurme dedup-revisions --days 400 --apply --show 200
+            exit 0
+          fi
+          # Articles analysed by earlier keyword rules (ADR-046): a report, or the new topics
+          if [ "$TASK" = topics-report ]; then
+            uv run gjurme topics-relabel --show 60
+            exit 0
+          elif [ "$TASK" = topics-relabel ]; then
+            uv run gjurme topics-relabel --apply --show 60
             exit 0
           fi
           if [ "$TASK" = reanalyse ]; then

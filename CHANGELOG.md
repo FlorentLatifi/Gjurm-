@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (topics, 2026-12-25)
+- **Better topics from the keyword rules, and no topic instead of a guess** ([ADR-046](docs/DECISIONS.md#adr-046-topics-from-evidence-or-none)). The rules now add up evidence: the outlet's own section, telling words, pairs of words. On 118 unseen headlines the main topic was right for 64 % instead of 48 %, and 6 % instead of 15 % stood under a wrong topic. An article the rules are not sure about shows no topic.
+- **A story takes its topic from the articles an AI model has read**; the keyword rules decide only when there are none.
+- **The site no longer credits AI with the work of the keyword rules.** Footer, lists, charts and the method page name both.
+- `gjurme topics-relabel` and the *Free hosting* tasks `topics-report` and `topics-relabel` apply changed rules to stored articles.
+
 ### Fixed (search engines and shared links, 2026-12-25)
 - **Every page has its own title, description and address before any script runs** ([ADR-045](docs/DECISIONS.md#adr-045-every-page-says-what-it-is-before-any-script-runs)). All 971 addresses in the sitemap shared one title and had no text, and addresses that do not exist answered 200. The build now writes a file for each page, topic and outlet; unknown addresses are a 404; search engines get each story as a plain page with every outlet's headline, compared with the reader's page by a test.
 - **A shared story opens in Viber.** Viber's own browser was taken for its preview robot and reloaded the preview without end.

@@ -54,7 +54,7 @@ export function ArticlesPage() {
       <div className="page-head">
         <div>
           <h1>{t("Articles")}</h1>
-          <p>{t("Headlines link to the original publisher. Summaries, topics and tone are AI-generated.")}</p>
+          <p>{t("Headlines link to the original publisher. Topics and tone come from an AI model or from keyword rules; each article’s page says which.")}</p>
         </div>
       </div>
       <FilterBar />
@@ -132,6 +132,7 @@ export function ArticlePage() {
   if (!a) return <ErrorState error={article.error} />;
   const href = safeHref(a.url);
   const summary = summaryFor(a);
+  const topics = a.topics.filter((tp) => tp.slug !== "other"); // "other" is no finding (topicName)
 
   return (
     <article className="stack article-page">
@@ -171,9 +172,9 @@ export function ArticlePage() {
               : <span className="meta">{t("None — keyword rules do not write summaries.")}</span>}</dd>
             <dt>{t("Topics")}</dt>
             <dd className="chips">
-              {a.topics.map((tp) => (
+              {topics.length ? topics.map((tp) => (
                 <Link key={tp.slug} className="chip" to={`/topics/${tp.slug}`}>{localName(tp.name_en, tp.name_sq)}{tp.is_primary ? ` ${t("(main)")}` : ""}</Link>
-              ))}
+              )) : "—"}
             </dd>
             <dt>{t("Tone")}</dt><dd><SentimentChip label={a.sentiment_label} /> {formatScore(a.sentiment_score)}</dd>
             <dt>{t("Event type")}</dt><dd>{EVENT_TYPE_LABEL[a.event_type ?? "other"] ?? a.event_type}</dd>

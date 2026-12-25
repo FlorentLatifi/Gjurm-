@@ -23,8 +23,8 @@ export const sq: Record<string, string> = {
   Auto: "Auto",
   Dark: "E errët",
   Light: "E çelët",
-  "Headlines belong to their publishers — every item links to the original article. Topics, entities, tone and summaries are AI-generated and can be wrong; outlet ratings are editorial.":
-    "Titujt u përkasin botuesve të tyre — çdo artikull lidhet me origjinalin. Temat, emrat, toni dhe përmbledhjet krijohen nga AI dhe mund të jenë të gabuara; vlerësimet e mediave janë redaksionale.",
+  "Headlines belong to their publishers — every item links to the original article. Topics, names and tone come from an AI model or from keyword rules, summaries from AI; all can be wrong. Outlet ratings are editorial.":
+    "Titujt u përkasin botuesve të tyre — çdo artikull lidhet me origjinalin. Temat, emrat dhe toni caktohen nga një model AI ose nga rregulla fjalësh kyçe, përmbledhjet nga AI; të gjitha mund të jenë të gabuara. Vlerësimet e mediave janë redaksionale.",
   "How it works": "Si funksionon",
   "Public API": "API publike",
   Status: "Gjendja",
@@ -359,8 +359,8 @@ export const sq: Record<string, string> = {
   Details: "Hollësitë",
   "Search Albanian-language news by keyword, topic, outlet, tone and date.":
     "Kërkoni lajmet në shqip sipas fjalës kyçe, temës, medias, tonit dhe datës.",
-  "Headlines link to the original publisher. Summaries, topics and tone are AI-generated.":
-    "Titujt lidhen me botuesin origjinal. Përmbledhjet, temat dhe toni krijohen nga AI.",
+  "Headlines link to the original publisher. Topics and tone come from an AI model or from keyword rules; each article’s page says which.":
+    "Titujt lidhen me botuesin origjinal. Temat dhe toni caktohen nga një model AI ose nga rregulla fjalësh kyçe; faqja e çdo artikulli e tregon.",
   "Keyword in headline": "Fjalë kyçe në titull",
   "e.g. zgjedhjet, Prizren, buxheti": "p.sh. zgjedhjet, Prizren, buxheti",
   "Any topic": "Çdo temë",
@@ -540,8 +540,8 @@ export const sq: Record<string, string> = {
   "People & organisations": "Persona dhe organizata",
   "Who and what is most discussed in Albanian-language news.": "Kush dhe çfarë diskutohet më shumë në lajmet në shqip.",
   "People, organisations & places": "Persona, organizata dhe vende",
-  "Names extracted by the AI and checked against the headline text (names the text does not contain are discarded).":
-    "Emra të nxjerrë nga AI dhe të kontrolluar kundrejt tekstit të titullit (emrat që teksti nuk i përmban hidhen poshtë).",
+  "Names found by an AI model or by keyword rules. A name the headline and its excerpt do not contain is discarded.":
+    "Emra të gjetur nga një model AI ose nga rregulla fjalësh kyçe. Emrat që titulli dhe fragmenti i tij nuk i përmbajnë hidhen poshtë.",
   "Kind of name": "Lloji i emrit",
   Organisations: "Organizata",
   Places: "Vende",
@@ -590,8 +590,8 @@ export const sq: Record<string, string> = {
   "What Albanian and Balkan media are reporting right now: topics, people, tone.":
     "Çfarë po raportojnë tani mediat shqiptare dhe ballkanike: tema, persona, ton.",
   "What the news is talking about": "Për çfarë flasin lajmet",
-  "Albanian-language and regional outlets, read every 30 minutes and analysed by AI.":
-    "Media shqipfolëse dhe rajonale, të lexuara çdo 30 minuta dhe të analizuara nga AI.",
+  "Albanian-language and regional outlets, read every 30 minutes and analysed automatically.":
+    "Media shqipfolëse dhe rajonale, të lexuara çdo 30 minuta dhe të analizuara automatikisht.",
   "Showing {range}.": "Shfaqet {range}.",
   "Articles today": "Artikuj sot",
   "vs yesterday": "kundrejt dje",
@@ -618,8 +618,8 @@ export const sq: Record<string, string> = {
     "Ende nuk ka mjaft histori për krahasim me {n} ditët paraprake.",
   "Tone of coverage": "Toni i mbulimit",
   "How much of the news is negative, neutral or positive?": "Sa nga lajmet janë negative, neutrale ose pozitive?",
-  "Tone is judged by the AI for each article (see Methodology). Share of articles per day.":
-    "Toni gjykohet nga AI për çdo artikull (shih Metodologjinë). Pjesa e artikujve në ditë.",
+  "Tone is judged for each article by an AI model or by keyword rules (see Methodology). Share of articles per day.":
+    "Toni gjykohet për çdo artikull nga një model AI ose nga rregulla fjalësh kyçe (shih Metodologjinë). Pjesa e artikujve në ditë.",
   "Articles by tone per day": "Artikuj sipas tonit në ditë",
   "Latest articles": "Artikujt më të rinj",
   "The newest items, linked to their original publishers.": "Artikujt më të fundit, me lidhje te botuesit origjinalë.",

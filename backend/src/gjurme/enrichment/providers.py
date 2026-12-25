@@ -15,12 +15,14 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
+from html import unescape
 from typing import Any, Literal, Protocol
 
 import anthropic
 import httpx
 
 from gjurme.enrichment.pricing import Usage
+from gjurme.enrichment.topic_rules import topics_of
 from gjurme.ingestion.normalize import fold
 
 LimitScope = Literal["day", "minute"]
@@ -470,268 +472,11 @@ def _openai_usage(raw: Any) -> Usage:
 # =============================================================================================
 # Fake (deterministic heuristic) — tests, local dev, demo data
 # =============================================================================================
-# Keyword stems (diacritics are folded before matching, so "shëndet" and "shendet" are the same).
-# A stem matches at the start of a word ("polici" → "policia", "policisë"); a trailing "$" means
-# a whole word ("moti$" must not match "motivim"). Order breaks ties: specific topics first.
-_TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "kosovo_serbia": (
-        "serbi",
-        "beograd",
-        "vucic",
-        "vuciq",
-        "dialog",
-        "veriu$",
-        "verior",
-        "mitrovic",
-        "zubin potok",
-        "zvecan",
-        "leposavi",
-        "banjsk",
-        "radoiciq",
-        "radoicic",
-        "lista serbe",
-        "listes serbe",
-        "srpska",
-    ),
-    "elections": ("zgjedhj", "votim", "votues", "kandidat", "kqz$", "fushat", "zgjedhor"),
-    "eu_integration": (
-        "be-",
-        "bashkimi evropian",
-        "bashkimit evropian",
-        "brukse",
-        "vizat",
-        "liberalizim",
-        "anetaresim",
-        "integrim",
-        "komisioni evropian",
-        "nato$",
-    ),
-    "crime_justice": (
-        "arrest",
-        "polici",
-        "gjykat",
-        "prokurori",
-        "prokuror",
-        "vras",
-        "vrase",
-        "korrupsion",
-        "denim",
-        "denu",
-        "aktakuz",
-        "akuz",
-        "hetim",
-        "vjedh",
-        "drog",
-        "burg",
-        "krim",
-        "fajesi",
-        "mashtrim",
-        "speciale",
-        "apel",
-    ),
-    "security_defense": (
-        "kfor",
-        "ushtri",
-        "ushtar",
-        "fsk$",
-        "siguri",
-        "mbrojtj",
-        "terror",
-        "arme",
-        "pentagon",
-    ),
-    "accidents_disasters": (
-        "aksident",
-        "zjarr",
-        "vershim",
-        "termet",
-        "vdiq",
-        "vdes",
-        "plagos",
-        "fatkeqesi",
-        "shperthim",
-        "humb jeten",
-        "humbin jeten",
-    ),
-    "health": (
-        "shendet",
-        "spital",
-        "mjek",
-        "semund",
-        "vaksin",
-        "pacient",
-        "farmac",
-        "ilac",
-        "kancer",
-        "virus",
-        "ibuprofen",
-        "eutanazi",
-    ),
-    "education": (
-        "shkoll",
-        "universitet",
-        "student",
-        "arsim",
-        "mesim",
-        "nxenes",
-        "mesues",
-        "provim",
-        "matur",
-    ),
-    "sports": (
-        "futboll",
-        "ndeshj",
-        "kampion",
-        "gol$",
-        "golat",
-        "sport",
-        "olimpi",
-        "trajner",
-        "lojtar",
-        "lojatar",
-        "klub",
-        "liga$",
-        "ligat",
-        "superlig",
-        "basketboll",
-        "tenis",
-        "boks",
-        "atlet",
-        "transferim",
-        "liverpool",
-        "real madrid",
-        "barcelon",
-        "bayern",
-        "juventus",
-    ),
-    "culture_entertainment": (
-        "film",
-        "muzik",
-        "koncert",
-        "festival",
-        "kengetar",
-        "kenge",
-        "artist",
-        "aktor",
-        "teatr",
-        "karikatur",
-        "shfaqj",
-        "premier",
-        "youtube",
-        "celebrit",
-        "album",
-        "libr",
-        "roman$",
-    ),
-    "environment_energy": (
-        "ndotj",
-        "energji",
-        "rrym",
-        "mjedis",
-        "klim",
-        "kek$",
-        "moti$",
-        "motit$",
-        "temperatur",
-        "reshj",
-        "shi$",
-        "shiu$",
-        "bore$",
-        "vranes",
-        "diell",
-        "stuhi",
-        "thatesir",
-        "vale te nxehte",
-    ),
-    "infrastructure_transport": (
-        "rrug",
-        "autostrad",
-        "ndertim",
-        "trafik",
-        "aeroport",
-        "hekurud",
-        "transport",
-    ),
-    "diaspora": ("diaspor", "mergat", "emigr", "migrant", "refugjat", "azil", "kurbet", "debuar"),
-    "technology_science": (
-        "teknologj",
-        "internet",
-        "shkenc",
-        "aplikacion",
-        "inteligjenc",
-        "softuer",
-        "haker",
-        "hakim",
-        "kibernet",
-    ),
-    "economy": (
-        "ekonomi",
-        "cmim",
-        "buxhet",
-        "tatim",
-        "invest",
-        "biznes",
-        "euro$",
-        "inflacion",
-        "eksport",
-        "import",
-        "banka",
-        "borxh",
-        "tender",
-        "pagat",
-        "pagave",
-        "prona",
-        "pronat",
-        "kompani",
-    ),
-    "international": (
-        "sh.b.a",
-        "shba",
-        "rusi",
-        "ukrain",
-        "gjermani",
-        "ambasador",
-        "okb",
-        "kina$",
-        "kinen",
-        "kines",
-        "iran",
-        "izrael",
-        "gaza",
-        "trump",
-        "putin",
-        "afgan",
-        "taleban",
-        "ngushtic",
-        "hormuz",
-        "evropa$",
-    ),
-    "politics": (
-        "qeveri",
-        "kuvend",
-        "ministr",
-        "kryeministr",
-        "president",
-        "parti",
-        "opozit",
-        "deputet",
-        "pdk$",
-        "ldk$",
-        "vetevendosje",
-        "aak$",
-        "lsi$",
-        "bdi$",
-        "bashkia$",
-        "bashkis",
-        "komun",
-        "kryetar",
-        "protest",
-        "legjislatur",
-    ),
-}
+# The topic rules have a file of their own: enrichment/topic_rules.py (ADR-046).
 
 
 def _stem_pattern(stems: tuple[str, ...]) -> re.Pattern[str]:
+    """Folded stems at the start of a word: "polici" finds "Policia" and "policisë"."""
     parts = [
         re.escape(fold(st[:-1])) + r"(?![0-9a-z])" if st.endswith("$") else re.escape(fold(st))
         for st in stems
@@ -739,7 +484,6 @@ def _stem_pattern(stems: tuple[str, ...]) -> re.Pattern[str]:
     return re.compile(r"(?<![0-9a-z])(?:" + "|".join(parts) + ")")
 
 
-_TOPIC_PATTERNS = {slug: _stem_pattern(stems) for slug, stems in _TOPIC_KEYWORDS.items()}
 _NEGATIVE = (
     "vras",
     "vdiq",
@@ -1117,6 +861,9 @@ _SENTENCE_START_STOP = {
 }
 
 
+_CATEGORY = re.compile(r"<category>(.*?)</category>")
+
+
 @dataclass
 class FakeProvider:
     """Keyword-heuristic 'LLM'. Deterministic; never calls the network; costs nothing."""
@@ -1142,9 +889,12 @@ class FakeProvider:
         text = f"{headline}. {excerpt}"
         folded = fold(text)
 
-        scores = {slug: len(p.findall(folded)) for slug, p in _TOPIC_PATTERNS.items()}
-        ranked = [s for s, v in sorted(scores.items(), key=lambda kv: -kv[1]) if v > 0]
-        primary = ranked[0] if ranked else "other"
+        primary, secondary = topics_of(
+            headline,
+            excerpt,
+            _between(user, "<url>", "</url>"),
+            [unescape(c) for c in _CATEGORY.findall(user)],
+        )
         neg = len(_NEGATIVE_PATTERN.findall(folded))
         pos = len(_POSITIVE_PATTERN.findall(folded))
         score = max(-0.9, min(0.9, 0.3 * (pos - neg)))
@@ -1161,8 +911,8 @@ class FakeProvider:
         countries = sorted({code for hint, code in _COUNTRY_HINTS.items() if fold(hint) in folded})
         output = {
             "language": "en" if " the " in f" {folded} " else "sq",
-            "primary_topic": primary,
-            "secondary_topics": ranked[1:3],
+            "primary_topic": primary or "other",
+            "secondary_topics": secondary,
             "sentiment": label,
             "sentiment_score": round(score, 3),
             "event_type": "other",
@@ -1187,6 +937,4 @@ def _between(text: str, start: str, end: str) -> str:
     j = text.find(end, i + len(start))
     if i < 0 or j < 0:
         return ""
-    from html import unescape
-
     return unescape(text[i + len(start) : j]).strip()

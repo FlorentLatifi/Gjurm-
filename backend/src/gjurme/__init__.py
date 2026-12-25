@@ -1,4 +1,4 @@
-"""GJURMË — AI-powered Albanian & Balkan news intelligence."""
+"""GJURMË — who reports what in Albanian & Balkan news."""
 
 import os
 
