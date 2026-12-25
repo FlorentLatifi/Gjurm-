@@ -124,9 +124,7 @@ SITE_PAGES = (
 
 @share_router.get("/sitemap.xml")
 def sitemap(request: Request, db: DB, settings: AppSettings) -> Response:
-    xml = request.app.state.cache.get_or_set(
-        "sitemap", lambda: _sitemap(db, settings), ttl=SITEMAP_TTL_SECONDS
-    )
+    xml = cached(request, lambda: _sitemap(db, settings), ttl=SITEMAP_TTL_SECONDS)
     return Response(
         xml,
         media_type="application/xml",

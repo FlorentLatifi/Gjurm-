@@ -12,9 +12,11 @@ from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from gjurme.api.app import create_app
+from gjurme.api.budget import DAYS_SAVED, FRONT_PAGE
 from gjurme.api.serverless import PATH_PARAM, VercelPaths, original_path, serverless_defaults
 from gjurme.config import Settings
 
@@ -36,6 +38,12 @@ def test_serverless_defaults_fill_only_what_is_missing() -> None:
     assert "PUBLIC_BASE_URL" not in serverless_defaults({})  # a preview build has no domain yet
 
 
+def test_the_reserve_is_for_what_the_front_page_asks_for() -> None:
+    """The app's side of the list: frontend/src/test/budget.test.tsx (ADR-043)."""
+    asked = ROOT / "frontend" / "src" / "test" / "frontPageRequests.json"
+    assert json.loads(asked.read_text(encoding="utf-8")) == sorted(FRONT_PAGE)
+
+
 def test_serverless_defaults_are_a_valid_production_configuration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -50,14 +58,21 @@ def test_serverless_defaults_are_a_valid_production_configuration(
     assert settings.public_base_url == "https://g.vercel.app"
     assert (settings.db_pool_size, settings.db_max_overflow, settings.cdn_cache_seconds) == (
         1,
-        2,
+        3,
         1800,
     )
     assert settings.scheduler_interval_minutes == 30  # the workflow's cadence (edge_cache.py)
-    # fewer concurrent computations than pooled connections, as everywhere
-    assert (
-        settings.api_max_concurrent_computations < settings.db_pool_size + settings.db_max_overflow
-    )
+    # a connection for every answer computed at once, the front page's two included
+    app = create_app(settings, sessionmaker(bind=create_engine(settings.database_url)))
+    lanes = settings.api_max_concurrent_computations + app.state.front_cache.max_computations
+    assert lanes == settings.db_pool_size + settings.db_max_overflow
+    # a budget that cannot use up Neon's month: 5 GB, 100 CU-hours at 0.25 CU (ADR-043)
+    budget = app.state.budget
+    assert budget.enabled
+    days = 31 + DAYS_SAVED
+    pipeline_and_backups_gb = 1.6  # docs/DEPLOYMENT.md
+    assert budget.bytes_day * days / 1024**3 + pipeline_and_backups_gb < 4.5
+    assert budget.awake_plan / 3600 * 0.25 * 31 < 95
 
 
 @pytest.mark.parametrize(

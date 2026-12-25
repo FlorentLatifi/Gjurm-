@@ -8,6 +8,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - **`/health` answers again on Vercel** instead of redirecting to itself without end. The rewrite `/health/:path*` also matches plain `/health` and asked the function for `/health/`; the function now drops a trailing slash from every path it is asked for.
 - **The uptime monitor checks what `/health` says**: it fails unless the answer is 200 with `"status":"ok"`. A redirect passed before, because `curl -f` fails only from 400 on.
 
+### Security (free hosting, 2026-12-25)
+- **Nobody can use up the free database's month any more** ([ADR-043](docs/DECISIONS.md#adr-043-one-budget-for-all-readers)). One machine could take Neon's 5 GB in 1 to 6 hours, or keep the database awake with a request every few minutes, and the site stopped for the rest of the month. All readers now share a daily budget of megabytes and minutes awake. When it is used up the front page keeps working, rarely opened pages say when they open again, and one address cannot take the others' share.
+- `/health/ready`, `/articles/{id}` and `/topics/taxonomy` are cached; they reached the database on every request.
+- No free database connection is a 503 with `Retry-After` instead of a 500.
+- API: 503 or 429 `over_budget`, and the header `X-Reader-Budget` on `/status`. Settings `READER_TRANSFER_MB_PER_DAY` and `PLAN_AWAKE_MINUTES_PER_DAY`, on by default only on Vercel.
+
 ### Changed (related stories, 2026-12-25)
 - **Related stories are about the same thing** ([ADR-042](docs/DECISIONS.md#adr-042-related-stories-share-telling-words-not-names)). Two shared names were enough before, so "Kosovës" and "Prishtinë" led from a drug arrest to parking fines. The words of the headlines and opening lines decide now; rare ones weigh more, and a person's name alone is not enough. In a blind check of 70 real stories 83 % of the suggestions were related instead of 29 %, and 26 stories had a related one instead of 17. When nothing is close enough, the section is not shown. The story page and the method page say how it works.
 - API: `related` on `/stories/{id}` holds up to 6 stories, the closest first.

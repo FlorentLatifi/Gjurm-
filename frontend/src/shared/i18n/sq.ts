@@ -58,6 +58,10 @@ export const sq: Record<string, string> = {
   "Something went wrong while loading this data.": "Diçka shkoi keq gjatë ngarkimit të këtyre të dhënave.",
   "Too many requests — please wait {n} second.": "Shumë kërkesa — ju lutemi prisni {n} sekondë.",
   "Too many requests — please wait {n} seconds.": "Shumë kërkesa — ju lutemi prisni {n} sekonda.",
+  "GJURMË runs on a free database, and today's share for rarely opened pages is used up.":
+    "GJURMË përdor një bazë të dhënash falas dhe pjesa e sotme për faqet që hapen rrallë mbaroi.",
+  "Try again in {n} minutes.": "Provoni përsëri pas {n} minutash.",
+  "Try again later.": "Provoni përsëri më vonë.",
   "Too many requests — please wait a few seconds.": "Shumë kërkesa — ju lutemi prisni pak sekonda.",
   "The server took too long to respond.": "Serveri u vonua shumë të përgjigjet.",
   "Could not reach the GJURMË API. Check your connection.": "API e GJURMË nuk u arrit. Kontrolloni lidhjen.",
