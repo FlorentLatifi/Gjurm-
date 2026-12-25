@@ -8,6 +8,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
@@ -76,6 +77,12 @@ def test_serverless_defaults_are_a_valid_production_configuration(
         ("/stories/42", "", ("/api/share/stories/42", "")),
         ("/api/index", f"{PATH_PARAM}=sitemap.xml", ("/api/share/sitemap.xml", "")),
         ("/sitemap.xml", "", ("/api/share/sitemap.xml", "")),
+        # a trailing slash goes: the app would redirect it to an address Vercel rewrites again
+        ("/api/index", f"{PATH_PARAM}=health/&path=", ("/health", "path=")),
+        ("/api/index", f"days=3&{PATH_PARAM}=api/v1/stories/", ("/api/v1/stories", "days=3")),
+        ("/api/v1/stories/", "days=3", ("/api/v1/stories", "days=3")),
+        ("/", "", ("/", "")),
+        ("/api/index", f"{PATH_PARAM}=", ("/", "")),
         # anything else passes through untouched
         ("/api/v1/stories", "q=k%C3%ABrkim", ("/api/v1/stories", "q=k%C3%ABrkim")),
     ],
@@ -172,28 +179,66 @@ def test_rewrites_send_api_paths_to_the_function_and_the_rest_to_the_app() -> No
     assert list(VERCEL["functions"]) == ["api/index.py"]
 
 
+# A path parameter in a rewrite's source: ":path*", or ":id(pattern)" with one level of brackets.
+_PARAMETER = re.compile(r"/:(\w+)(?:(\*)|\(((?:[^()]|\([^()]*\))*)\))")
+
+
+def _source_pattern(source: str) -> re.Pattern[str]:
+    """A source as Vercel compiles it (@vercel/routing-utils): "/:path*" is zero or more
+    segments, so "/health/:path*" matches plain "/health" too, but not "/health/"."""
+    pattern, end = "", 0
+    for parameter in _PARAMETER.finditer(source):
+        name, repeated, custom = parameter.groups()
+        pattern += re.escape(source[end : parameter.start()])
+        pattern += f"(?:/(?P<{name}>[^/]+(?:/[^/]+)*))?" if repeated else f"/(?P<{name}>{custom})"
+        end = parameter.end()
+    return re.compile(pattern + re.escape(source[end:]))
+
+
+def _vercel_rewrite(path: str, user_agent: str = "") -> str:
+    """The address the first matching rewrite gives. Vercel also appends every path parameter
+    that the destination's own path does not use, an empty one included ("&path=")."""
+    for rule in VERCEL["rewrites"]:
+        match = _source_pattern(rule["source"]).fullmatch(path)
+        if match and all(re.fullmatch(c["value"], user_agent) for c in rule.get("has", [])):
+            parameters = {name: value or "" for name, value in match.groupdict().items()}
+            destination: str = rule["destination"]
+            for name, value in parameters.items():
+                destination = destination.replace(f":{name}*", value).replace(f":{name}", value)
+            if parameters:
+                destination += ("&" if "?" in destination else "?") + urlencode(parameters)
+            return destination
+    raise AssertionError(f"no rewrite matches {path}")
+
+
 @pytest.mark.parametrize(
-    ("source", "sample"),
+    ("path", "user_agent", "destination"),
     [
-        ("/stories/:id(\\d+)", {"id": "42"}),
-        ("/sitemap.xml", {}),
-        ("/api/:path*", {"path*": "v1/status"}),
-        ("/health/:path*", {"path*": "ready"}),
-        ("/health", {}),
+        ("/stories/42", "WhatsApp/2.24", f"{FUNCTION}?{PATH_PARAM}=stories/42&id=42"),
+        ("/sitemap.xml", "", f"{FUNCTION}?{PATH_PARAM}=sitemap.xml"),
+        ("/api/v1/status", "", f"{FUNCTION}?{PATH_PARAM}=api/v1/status&path=v1%2Fstatus"),
+        ("/health/ready", "", f"{FUNCTION}?{PATH_PARAM}=health/ready&path=ready"),
+        ("/health", "", f"{FUNCTION}?{PATH_PARAM}=health/&path="),
     ],
 )
-def test_every_function_rewrite_reaches_an_api_route(source: str, sample: dict[str, str]) -> None:
-    [rule] = [r for r in VERCEL["rewrites"] if r["source"] == source]
-    destination = rule["destination"]
-    for name, value in sample.items():
-        destination = destination.replace(f":{name}", value)
-    assert ":" not in destination.split("?", 1)[1], destination
+def test_every_api_path_is_answered_through_the_rewrites(
+    path: str, user_agent: str, destination: str
+) -> None:
+    assert _vercel_rewrite(path, user_agent) == destination
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None, gjurme_env="test", database_url="postgresql+psycopg://u:p@localhost/x"
     )
-    # No database here: a matched route fails on it (500), an unmatched path is a 404.
-    client = TestClient(VercelPaths(create_app(settings, sessionmaker())))
-    assert client.get(destination).status_code != 404, destination
+    client = TestClient(VercelPaths(create_app(settings, sessionmaker())), follow_redirects=False)
+    response = client.get(destination)
+    # No database here: a matched route fails on it (5xx), an unmatched path is a 404. A redirect
+    # would come back through the same rewrite: /health went round in circles that way.
+    assert response.status_code == 200 or response.status_code >= 500, response.headers
+    if path == "/health":
+        assert (response.status_code, response.json()["status"]) == (200, "ok")
+
+
+def test_readers_get_the_app_for_a_story_link() -> None:
+    assert _vercel_rewrite("/stories/42", "Mozilla/5.0").startswith("/index.html")
 
 
 # ------------------------------------------------------------------------------------------

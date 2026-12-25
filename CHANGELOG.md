@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (free hosting, 2026-12-25)
+- **`/health` answers again on Vercel** instead of redirecting to itself without end. The rewrite `/health/:path*` also matches plain `/health` and asked the function for `/health/`; the function now drops a trailing slash from every path it is asked for.
+- **The uptime monitor checks what `/health` says**: it fails unless the answer is 200 with `"status":"ok"`. A redirect passed before, because `curl -f` fails only from 400 on.
+
 ### Changed (related stories, 2026-12-25)
 - **Related stories are about the same thing** ([ADR-042](docs/DECISIONS.md#adr-042-related-stories-share-telling-words-not-names)). Two shared names were enough before, so "Kosovës" and "Prishtinë" led from a drug arrest to parking fines. The words of the headlines and opening lines decide now; rare ones weigh more, and a person's name alone is not enough. In a blind check of 70 real stories 83 % of the suggestions were related instead of 29 %, and 26 stories had a related one instead of 17. When nothing is close enough, the section is not shown. The story page and the method page say how it works.
 - API: `related` on `/stories/{id}` holds up to 6 stories, the closest first.
