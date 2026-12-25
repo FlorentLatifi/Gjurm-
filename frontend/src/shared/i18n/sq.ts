@@ -299,8 +299,6 @@ export const sq: Record<string, string> = {
   "Topics and names in this story.": "Temat dhe emrat në këtë lajm.",
 
   // --- home feed -------------------------------------------------------------------------
-  "Albanian and Balkan news grouped into stories, with how each outlet covered them.":
-    "Lajmet shqiptare dhe ballkanike të grupuara sipas ngjarjeve, me mënyrën si i raportoi secila media.",
   "Top stories": "Lajmet kryesore",
   "Story filters": "Filtrat e lajmeve",
   Order: "Renditja",

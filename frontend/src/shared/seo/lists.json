@@ -1,0 +1,249 @@
+{
+  "topics": [
+    {
+      "slug": "politics",
+      "name": "Politikë & Qeverisje",
+      "description": "Politika e brendshme, qeveria, parlamenti, partitë, përplasjet politike."
+    },
+    {
+      "slug": "elections",
+      "name": "Zgjedhje",
+      "description": "Fushatat zgjedhore, votimi, rezultatet, institucionet zgjedhore."
+    },
+    {
+      "slug": "kosovo_serbia",
+      "name": "Marrëdhëniet Kosovë–Serbi",
+      "description": "Dialogu, tensionet, veriu i Kosovës, institucionet serbe në Kosovë."
+    },
+    {
+      "slug": "international",
+      "name": "Punë të Jashtme",
+      "description": "Politika e jashtme, diplomacia, marrëdhëniet me shtetet e tjera, lajmet e botës."
+    },
+    {
+      "slug": "eu_integration",
+      "name": "Integrimi Euroatlantik",
+      "description": "Anëtarësimi në BE, liberalizimi i vizave, NATO, kushtet nga Brukseli."
+    },
+    {
+      "slug": "economy",
+      "name": "Ekonomi & Biznes",
+      "description": "Ekonomia, çmimet, buxheti, taksat, kompanitë, tregu i punës, tregtia."
+    },
+    {
+      "slug": "crime_justice",
+      "name": "Krim, Drejtësi & Korrupsion",
+      "description": "Krimi, policia, arrestimet, gjykatat, prokuroria, rastet e korrupsionit."
+    },
+    {
+      "slug": "security_defense",
+      "name": "Siguri & Mbrojtje",
+      "description": "Forcat e armatosura, KFOR-i, incidentet e sigurisë, terrorizmi, mbrojtja."
+    },
+    {
+      "slug": "health",
+      "name": "Shëndetësi",
+      "description": "Sistemi shëndetësor, spitalet, sëmundjet, shëndeti publik."
+    },
+    {
+      "slug": "education",
+      "name": "Arsim",
+      "description": "Shkollat, universitetet, studentët, mësimdhënësit, politikat e arsimit."
+    },
+    {
+      "slug": "society",
+      "name": "Shoqëri",
+      "description": "Çështjet sociale, feja, të drejtat e njeriut, gjinia, mirëqenia, jeta e përditshme."
+    },
+    {
+      "slug": "diaspora",
+      "name": "Diaspora & Migrim",
+      "description": "Diaspora shqiptare, emigrimi, remitancat, lëvizjet migratore."
+    },
+    {
+      "slug": "culture_entertainment",
+      "name": "Kulturë & Argëtim",
+      "description": "Artet, muzika, filmi, të njohurit, trashëgimia, stili i jetesës."
+    },
+    {
+      "slug": "sports",
+      "name": "Sport",
+      "description": "Futbolli dhe të gjitha sportet e tjera, sportistët, garat."
+    },
+    {
+      "slug": "technology_science",
+      "name": "Teknologji & Shkencë",
+      "description": "Teknologjia, interneti, telekomunikacioni, shkenca dhe kërkimi."
+    },
+    {
+      "slug": "environment_energy",
+      "name": "Mjedis & Energji",
+      "description": "Ndotja, klima, moti ekstrem, energjia elektrike, furnizimi me energji."
+    },
+    {
+      "slug": "infrastructure_transport",
+      "name": "Infrastrukturë & Transport",
+      "description": "Rrugët, ndërtimi, punët publike, trafiku, transporti."
+    },
+    {
+      "slug": "accidents_disasters",
+      "name": "Aksidente & Fatkeqësi",
+      "description": "Aksidentet në trafik, zjarret, përmbytjet, tërmetet, emergjencat."
+    },
+    {
+      "slug": "other",
+      "name": "Tjetër",
+      "description": "Çdo gjë që nuk i përket asnjë teme tjetër."
+    }
+  ],
+  "outlets": [
+    {
+      "slug": "telegrafi",
+      "name": "Telegrafi"
+    },
+    {
+      "slug": "koha",
+      "name": "KOHA"
+    },
+    {
+      "slug": "gazeta-express",
+      "name": "Gazeta Express"
+    },
+    {
+      "slug": "kallxo",
+      "name": "Kallxo"
+    },
+    {
+      "slug": "evropa-e-lire",
+      "name": "Radio Evropa e Lirë"
+    },
+    {
+      "slug": "reporter-al",
+      "name": "Reporter.al"
+    },
+    {
+      "slug": "euronews-albania",
+      "name": "Euronews Albania"
+    },
+    {
+      "slug": "balkanweb",
+      "name": "BalkanWeb"
+    },
+    {
+      "slug": "portalb",
+      "name": "Portalb.mk"
+    },
+    {
+      "slug": "reporteri",
+      "name": "Reporteri.net"
+    },
+    {
+      "slug": "top-channel",
+      "name": "Top Channel"
+    },
+    {
+      "slug": "balkan-insight",
+      "name": "Balkan Insight"
+    },
+    {
+      "slug": "a2news",
+      "name": "A2 CNN"
+    },
+    {
+      "slug": "kosovapress",
+      "name": "Kosovapress"
+    },
+    {
+      "slug": "prishtina-insight",
+      "name": "Prishtina Insight"
+    },
+    {
+      "slug": "zeri",
+      "name": "Zëri"
+    },
+    {
+      "slug": "rtk",
+      "name": "RTK"
+    },
+    {
+      "slug": "dukagjini",
+      "name": "Dukagjini"
+    },
+    {
+      "slug": "indeksonline",
+      "name": "Indeksonline"
+    },
+    {
+      "slug": "lajmi-net",
+      "name": "Lajmi.net"
+    },
+    {
+      "slug": "sinjali",
+      "name": "Sinjali"
+    },
+    {
+      "slug": "insajderi",
+      "name": "Insajderi"
+    },
+    {
+      "slug": "nacionale",
+      "name": "Nacionale"
+    },
+    {
+      "slug": "klan-kosova",
+      "name": "Klan Kosova"
+    },
+    {
+      "slug": "hibrid",
+      "name": "Hibrid.info"
+    },
+    {
+      "slug": "ekonomia-online",
+      "name": "Ekonomia Online"
+    },
+    {
+      "slug": "shqiptarja",
+      "name": "Shqiptarja.com"
+    },
+    {
+      "slug": "tv-klan",
+      "name": "TV Klan"
+    },
+    {
+      "slug": "report-tv",
+      "name": "Report TV"
+    },
+    {
+      "slug": "rtsh",
+      "name": "RTSH"
+    },
+    {
+      "slug": "syri",
+      "name": "Syri.net"
+    },
+    {
+      "slug": "ora-news",
+      "name": "Ora News"
+    },
+    {
+      "slug": "ata",
+      "name": "Agjencia Telegrafike Shqiptare"
+    },
+    {
+      "slug": "panorama",
+      "name": "Panorama"
+    },
+    {
+      "slug": "lapsi",
+      "name": "Lapsi.al"
+    },
+    {
+      "slug": "monitor",
+      "name": "Monitor"
+    },
+    {
+      "slug": "faktoje",
+      "name": "Faktoje.al"
+    }
+  ]
+}

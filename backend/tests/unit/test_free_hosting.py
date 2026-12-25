@@ -15,8 +15,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from gjurme import site_lists
 from gjurme.api.app import create_app
 from gjurme.api.budget import DAYS_SAVED, FRONT_PAGE
+from gjurme.api.routers.share import SITE_PAGES
 from gjurme.api.serverless import PATH_PARAM, VercelPaths, original_path, serverless_defaults
 from gjurme.config import Settings
 
@@ -134,9 +136,12 @@ def test_vercel_paths_rewrites_the_scope_only_when_needed() -> None:
 # ------------------------------------------------------------------------------------------
 # vercel.json
 # ------------------------------------------------------------------------------------------
-def _crawler_tokens() -> list[str]:
-    match = re.search(r"header_regexp User-Agent \(\?i\)\(([^)]*)\)", CADDYFILE)
-    assert match
+def _caddy_names(matcher: str) -> list[str]:
+    """The User-Agent names of a named matcher in the Caddyfile."""
+    match = re.search(
+        rf"@{matcher} {{[^}}]*?header_regexp User-Agent \(\?i\)\(([^)]*)\)", CADDYFILE
+    )
+    assert match, matcher
     return match.group(1).split("|")
 
 
@@ -146,24 +151,68 @@ def _caddy_header(name: str) -> str:
     return match.group(1)
 
 
-def test_link_preview_crawlers_are_the_caddyfiles() -> None:
-    preview = VERCEL["rewrites"][0]
-    assert preview["source"] == "/stories/:id(\\d+)"
-    [condition] = preview["has"]
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1"
+# the browser inside Viber for Android names the app at the end
+VIBERS_BROWSER = (
+    "Mozilla/5.0 (Linux; Android 14; SM-A536B; wv) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Version/4.0 Chrome/139.0.7258.158 Mobile Safari/537.36 Viber/26.1.2.0"
+)
+
+
+@pytest.mark.parametrize(
+    ("index", "matcher"), [(0, "story_search"), (1, "story_preview"), (2, "story_preview_app")]
+)
+def test_the_crawlers_are_the_caddyfiles(index: int, matcher: str) -> None:
+    rule = VERCEL["rewrites"][index]
+    [condition] = rule["has"]
     assert (condition["type"], condition["key"]) == ("header", "user-agent")
     # Vercel's routing is JavaScript regex, matched whole and without an (?i) flag: each
     # letter is a character class, so any casing of the Caddyfile's names matches.
     pattern = re.compile(condition["value"])
-    for token in _crawler_tokens():
+    names = _caddy_names(matcher)
+    assert condition["value"].count("|") == len(names) - 1
+    for token in names:
         for name in (token, token.upper(), token.title()):
             assert pattern.fullmatch(f"Mozilla/5.0 (compatible; {name}/1.0)"), name
-    assert pattern.fullmatch("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit)")
-    assert pattern.fullmatch("WhatsApp/2.24.20.80 A")
-    for reader in (
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
-        "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-    ):
-        assert not pattern.fullmatch(reader)  # readers and search engines get the app
+    # an app's name counts only when it is not the app's built-in browser
+    block = re.search(rf"@{matcher} {{([^}}]*)}}", CADDYFILE)
+    assert block
+    browsers_excluded = "not header_regexp User-Agent AppleWebKit" in block.group(1)
+    assert browsers_excluded == (matcher == "story_preview_app") == ("missing" in rule)
+
+
+SEARCH = f"{FUNCTION}?{PATH_PARAM}=api/share/search/stories/42&id=42"
+PREVIEW = f"{FUNCTION}?{PATH_PARAM}=stories/42&id=42"
+APP = "/app.html?kind=stories&id=42"
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "destination"),
+    [
+        (
+            "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) AppleWebKit/537.36 Chrome/139.0 Mobile "
+            "Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            SEARCH,
+        ),
+        ("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", SEARCH),
+        ("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", PREVIEW),
+        # iMessage, which calls itself Safari and two crawlers
+        (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like "
+            "Gecko) Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
+            PREVIEW,
+        ),
+        ("WhatsApp/2.24.20.80 A", PREVIEW),
+        ("Viber/22.4.0", PREVIEW),
+        ("Mozilla/5.0 (compatible; ViberBot/1.0; +https://developers.viber.com)", PREVIEW),
+        ("Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)", PREVIEW),
+        (IPHONE, APP),
+        (VIBERS_BROWSER, APP),
+        ("", APP),
+    ],
+)
+def test_who_gets_the_crawlers_page(user_agent: str, destination: str) -> None:
+    assert _vercel_rewrite("/stories/42", user_agent) == destination
 
 
 def test_security_headers_are_the_caddyfiles() -> None:
@@ -180,18 +229,73 @@ def test_security_headers_are_the_caddyfiles() -> None:
     assert "immutable" in assets["headers"][0]["value"]
 
 
-def test_rewrites_send_api_paths_to_the_function_and_the_rest_to_the_app() -> None:
-    rewrites = VERCEL["rewrites"]
-    fallback = rewrites[-1]
-    # last, so the crawler rule and the API win; a missing /assets/ chunk stays a real 404, and
-    # Vercel's own /_vercel/ paths (Web Analytics' script and beacon) are not the app
-    assert fallback == {
-        "source": "/:path((?!api/|assets/|_vercel/).*)",
-        "destination": "/index.html",
-    }
-    for rule in rewrites[:-1]:
-        assert rule["destination"].startswith(f"{FUNCTION}?{PATH_PARAM}="), rule
+def test_rewrites_send_api_paths_to_the_function_and_pages_to_their_files() -> None:
+    to_function = [
+        r["destination"].startswith(f"{FUNCTION}?{PATH_PARAM}=") for r in VERCEL["rewrites"]
+    ]
+    assert to_function == [True] * 7 + [False] * 3
     assert list(VERCEL["functions"]) == ["api/index.py"]
+
+
+LISTS = json.loads(site_lists.FILE.read_text(encoding="utf-8"))
+
+
+def test_the_web_builds_topics_and_outlets_are_the_backends() -> None:
+    assert site_lists.FILE.read_text(encoding="utf-8") == site_lists.site_lists(), (
+        "run: uv run python -m gjurme.site_lists"
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "file"),
+    [
+        *((path, f"{path}.html") for path in SITE_PAGES if path != "/"),
+        *((f"/topics/{t['slug']}", f"/topics/{t['slug']}.html") for t in LISTS["topics"]),
+        *((f"/sources/{o['slug']}", f"/sources/{o['slug']}.html") for o in LISTS["outlets"]),
+        *((f"/{kind}/7", "/app.html") for kind in ("stories", "articles", "entities")),
+    ],
+)
+def test_every_page_has_its_file(path: str, file: str) -> None:
+    """The files themselves are written by the web build: frontend/src/test/seo.test.tsx."""
+    assert _vercel_rewrite(path, IPHONE).partition("?")[0] == file
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        *("/nuk-ekziston", "/about/x", "/wp-login.php", "/.env", "/assets/gone-0000.js"),
+        *("/stories/abc", "/stories/0", "/stories/-1", "/stories/1/2", "/entities/x"),
+        *("/topics/a/b", "/topics/..", "/sources/%2e%2e", "/_vercel/insights/script.js"),
+    ],
+)
+def test_an_address_that_does_not_exist_is_a_404(path: str) -> None:
+    """No rule claims it, for anyone: Vercel then answers 404 with the build's 404.html."""
+    for user_agent in (IPHONE, "Googlebot/2.1", "WhatsApp/2.24"):
+        assert _vercel_rewrite(path, user_agent) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "to"),
+    [
+        ("/about/", "/about"),
+        ("/topics/kosovo_serbia/", "/topics/kosovo_serbia"),
+        ("/stories/42/", "/stories/42"),
+        # the function answers these with or without the slash
+        ("/api/v1/stories/", None),
+        ("/health/", None),
+        # never to another site: "//evil.example" would be one
+        ("//evil.example/", None),
+        ("//evil/", None),
+        ("/\\evil/", None),
+        ("/https://evil.example/", None),
+        ("/", None),
+    ],
+)
+def test_a_page_has_one_address(path: str, to: str | None) -> None:
+    [rule] = VERCEL["redirects"]
+    assert rule["permanent"] and rule["destination"] == "/:path"
+    match = _source_pattern(rule["source"]).fullmatch(path)
+    assert (f"/{match['path']}" if match else None) == to
 
 
 # A path parameter in a rewrite's source: ":path*", or ":id(pattern)" with one level of brackets.
@@ -210,26 +314,33 @@ def _source_pattern(source: str) -> re.Pattern[str]:
     return re.compile(pattern + re.escape(source[end:]))
 
 
-def _vercel_rewrite(path: str, user_agent: str = "") -> str:
-    """The address the first matching rewrite gives. Vercel also appends every path parameter
-    that the destination's own path does not use, an empty one included ("&path=")."""
+def _vercel_rewrite(path: str, user_agent: str = "") -> str | None:
+    """The address the first matching rewrite gives, None when there is none. Vercel also appends
+    every path parameter that the destination's own path does not use, an empty one included
+    ("&path=")."""
+
+    def met(conditions: list[dict[str, str]]) -> list[bool]:
+        return [bool(re.fullmatch(c["value"], user_agent)) for c in conditions]
+
     for rule in VERCEL["rewrites"]:
         match = _source_pattern(rule["source"]).fullmatch(path)
-        if match and all(re.fullmatch(c["value"], user_agent) for c in rule.get("has", [])):
+        if match and all(met(rule.get("has", []))) and not any(met(rule.get("missing", []))):
             parameters = {name: value or "" for name, value in match.groupdict().items()}
             destination: str = rule["destination"]
+            in_path = destination.partition("?")[0]
             for name, value in parameters.items():
                 destination = destination.replace(f":{name}*", value).replace(f":{name}", value)
-            if parameters:
-                destination += ("&" if "?" in destination else "?") + urlencode(parameters)
+            if left := {k: v for k, v in parameters.items() if f":{k}" not in in_path}:
+                destination += ("&" if "?" in destination else "?") + urlencode(left)
             return destination
-    raise AssertionError(f"no rewrite matches {path}")
+    return None
 
 
 @pytest.mark.parametrize(
     ("path", "user_agent", "destination"),
     [
-        ("/stories/42", "WhatsApp/2.24", f"{FUNCTION}?{PATH_PARAM}=stories/42&id=42"),
+        ("/stories/42", "WhatsApp/2.24", PREVIEW),
+        ("/stories/42", "Googlebot/2.1", SEARCH),
         ("/sitemap.xml", "", f"{FUNCTION}?{PATH_PARAM}=sitemap.xml"),
         ("/api/v1/status", "", f"{FUNCTION}?{PATH_PARAM}=api/v1/status&path=v1%2Fstatus"),
         ("/health/ready", "", f"{FUNCTION}?{PATH_PARAM}=health/ready&path=ready"),
@@ -250,10 +361,6 @@ def test_every_api_path_is_answered_through_the_rewrites(
     assert response.status_code == 200 or response.status_code >= 500, response.headers
     if path == "/health":
         assert (response.status_code, response.json()["status"]) == (200, "ok")
-
-
-def test_readers_get_the_app_for_a_story_link() -> None:
-    assert _vercel_rewrite("/stories/42", "Mozilla/5.0").startswith("/index.html")
 
 
 # ------------------------------------------------------------------------------------------

@@ -19,6 +19,8 @@ which refill evenly through the day and can be saved up for a few days.
 * **The front page** keeps a reserve that other pages cannot use up.
 * **One visitor's share** applies once half of the savings are gone: whoever took the most waits
   first. Kept in memory only, per instance, like the rate limits.
+* **Search engines** wait once half of the savings are gone, so that a crawl never takes a page
+  from a reader. While a run keeps the database awake they cost next to nothing, and get theirs.
 * **A new instance** knows nothing, and asking the account wakes the database. It takes the state
   from the front page's shared copy (api/front_page.py) or from the CDN's copy of
   ``/api/v1/status`` instead (``STATE_HEADER``).
@@ -259,20 +261,22 @@ class ReaderBudget:
                 self._state = self._state or known
             self._learned = True
 
-    def admit(self, visitor: str, *, front_page: bool = False) -> None:
+    def admit(self, visitor: str, *, front_page: bool = False, search_engine: bool = False) -> None:
         """Raise ``BudgetSpent`` when this request may not use the database now."""
+        floor = 0.0 if front_page else DAYS_SAVED / 2 if search_engine else RESERVE * DAYS_SAVED
         with self._lock:
             now = self._now()
             # What this instance remembers can only be too generous (others spend too), so a
             # refusal from memory stands, and does not wake the database.
-            self._check(visitor, now, front_page)
+            self._check(visitor, now, floor, front_page)
             if now - self._failed_at >= SYNC_SECONDS and (
                 self._state is None or now - self._state.at >= SYNC_SECONDS or self._used > 0
             ):
                 self._sync(visitor, now)
-                self._check(visitor, now, front_page)
+                self._check(visitor, now, floor, front_page)
 
-    def _check(self, visitor: str, now: float, front_page: bool) -> None:
+    def _check(self, visitor: str, now: float, floor: float, front_page: bool) -> None:
+        """``floor``: the days' worth of savings that this request may not touch."""
         s = self._state
         if s is None:
             return
@@ -284,7 +288,6 @@ class ReaderBudget:
         run_in = self._next_run(now)
         waking = 0.0 if passed < SYNC_SECONDS or run_in == 0 else min(TAIL_SECONDS, passed)
 
-        floor = 0.0 if front_page else RESERVE * DAYS_SAVED
         if bytes_left <= floor * self.bytes_day:
             raise BudgetSpent(_wait(floor * self.bytes_day - bytes_left, self.bytes_day))
         if waking and awake_left < floor * s.awake_day + waking:
