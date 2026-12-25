@@ -11,6 +11,8 @@ from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from gjurme.analytics.queries import Range
+from gjurme.api.budget import FRONT_PAGE, BudgetSpent, ReaderBudget, VisitorShareSpent
+from gjurme.api.security import Overloaded, client_ip, rate_key
 from gjurme.config import Settings
 
 MAX_RANGE_DAYS = 366
@@ -78,9 +80,45 @@ def date_range(
 DateRangeDep = Annotated[Range, Depends(date_range)]
 
 
-def cached(request: Request, compute: Callable[[], Any]) -> Any:
-    """Serve an analytics result from the in-process TTL cache."""
-    return request.app.state.cache.get_or_set(cache_key(request), compute)
+def cached(request: Request, compute: Callable[[], Any], ttl: float | None = None) -> Any:
+    """Serve an answer from the in-process cache, or compute it. Every public answer that reads
+    the database goes through here: this is where the readers' budget is asked and charged."""
+    state = request.app.state
+    budget: ReaderBudget = state.budget
+    key = cache_key(request)
+    if not budget.enabled:
+        return state.cache.get_or_set(key, compute, ttl)
+    visitor = rate_key(client_ip(request, state.settings.trust_proxy_headers))
+    front_page = key in FRONT_PAGE
+
+    if request.url.path != STATUS_PATH:
+        budget.learn()
+
+    def within_budget() -> Any:
+        budget.admit(visitor, front_page=front_page)
+        with budget.metered(visitor):
+            return compute()
+
+    # An answer made before the budget ran out beats none. The front page has a cache and a
+    # computation slot of its own, which a flood of other addresses can neither empty nor
+    # occupy, and is computed once per pipeline run: nothing changes it in between.
+    if front_page:
+        return state.front_cache.get_or_set(
+            key,
+            within_budget,
+            lambda: max(budget.edge_ttl(), state.cache.ttl),
+            stale_on=(BudgetSpent, Overloaded),
+        )
+    try:
+        return state.cache.get_or_set(key, within_budget, ttl, stale_on=(BudgetSpent,))
+    except VisitorShareSpent as exc:
+        if exc.visitor == visitor:
+            raise
+        # this request waited for the computation of a visitor who has used up their share
+        return state.cache.get_or_set(key, within_budget, ttl, stale_on=(BudgetSpent,))
+
+
+STATUS_PATH = "/api/v1/status"
 
 
 def cache_key(request: Request) -> str:

@@ -351,3 +351,34 @@ The goal was 80 %. Comparing 120 near stories instead of 60, set after the check
 - About one suggestion in six is still wrong. A common cause is one telling word among stock words: two drug arrests in Italy, two stories about the price of oil. The page says a match can be wrong.
 - The labels are one reader's.
 - Both word lists are for Albanian. A story in another language gets few suggestions, or none.
+
+## ADR-043: One budget for all readers
+**Context.** Neon stops the database, and the site with it, when a month's 5 GB or 100 CU-hours are used up (ADR-037, ADR-038). Rate limits were per visitor and per function instance, and the CDN and the in-process cache hold only addresses already asked for. There are thousands of valid ones (story numbers, searches, days, page sizes). On a local copy at December's volume, one machine inside its rate limit took 13 to 69 MB a minute: the 5 GB in 1 to 6 hours. Compute is cheaper still to use up: one uncached request every 5 minutes, as an ordinary crawler makes, keeps the database awake all day.
+**Decision.** `gjurme.api.budget`: readers together may take 80 MB a day, and the minutes awake that the pipeline's own runs leave of 720 a day (93 CU-hours a month). Unused allowance is kept for up to 3 days.
+- **One row for all instances** (`ops.settings`, `reader_budget`), refilled and booked by one statement at most every 30 seconds or 48 KB. No migration.
+- **Every public answer that reads the database passes `deps.cached`**, which asks the budget first. A test calls every public route with an empty budget and sees no statement reach the database. `/health/ready`, `/articles/{id}` and `/topics/taxonomy` had no cache and no limit.
+- **Minutes awake are booked as the time a query puts off the database's sleep.** When they are used up, nothing is asked, since asking wakes it. During each pipeline run and 2 minutes after it, every page opens.
+- **The front page has a reserve** (a fifth of the savings), a cache and two computation slots of its own, and is computed once per run.
+- **Fairness.** Once half of the savings are gone, one address gets a quarter of a day's allowance (429).
+- **A new instance** reads the state from a header on the CDN's copy of `/api/v1/status`: asking the database would wake it.
+- **A refused page** gets a copy up to 30 minutes past its time if the instance has one, else 503 `over_budget` with `Retry-After` and a notice that links to the front page.
+- **If the account cannot be read, readers get their pages.** Only the serverless defaults switch the budget on; a server with its own database has none.
+
+**Measured.** A simulated month (30 days, the real account in PostgreSQL, runs of 4 minutes, which leave readers 288 minutes a day):
+
+| | without | with the budget |
+|---|---|---|
+| Many addresses, one request every 20 s | 12.5 GB, 126 CU-hours | 2.6 GB, 37 CU-hours; the front page always served |
+| One address, one request every 4.5 minutes | 0.7 GB, 126 CU-hours | 0.3 GB, 34 CU-hours; other readers' pages: 100 % |
+| The same, each time a new instance | 126 CU-hours | 0.3 GB, 34 CU-hours |
+| No attack, 60 pages a day that no cache holds | 32 CU-hours | 33 CU-hours, none refused |
+
+The pipeline needs another 56 CU-hours in this model. Over HTTP, with the budget nearly used up: a flood from one address left the front page and another reader's story pages at 100 %; one from thousands of addresses left the front page at 100 % and the story pages at 6 %.
+**Alternatives.** *Only fixed parameter values*: story, article and name numbers and searches remain. *Stricter limits per visitor*: many addresses together have none, and an instance forgets them. *Redis, or Vercel's Edge Config*: one more account and service for one row. *Static copies of all pages*: would take readers off the database altogether; a larger change, worth it when the budget is often used up. *Paying for Neon*: against $0, and a flood would then cost money.
+**Consequences.**
+- Ordinary growth meets the limit too: of the pages that no cache holds, spread over the day, some are refused between two runs (3 % at 70 a day, 11 % at 80, 30 % at 120). By the same model about 110 a day would just have fitted into the month without a budget; more would have stopped the site. Refreshing the front page takes a third of the readers' minutes; doing it while the run still keeps the database awake is the next saving.
+- A flood from many addresses still closes the rarely opened pages between runs. It no longer closes the site.
+- Vercel's own monthly limits (requests, CPU time) are not covered: refused requests count there too. Only a rule in Vercel's firewall helps ([DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch)).
+- What was booked is an estimate from the rows received, 12 % above the bytes a proxy counted, without TLS. Compare it with *Neon usage*.
+- The budget's level is public (`X-Reader-Budget` on the status).
+- If the API gets a database role of its own, the role must be able to write this row.
