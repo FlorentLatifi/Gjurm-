@@ -29,7 +29,7 @@ An end-to-end review of the live site, its data and its operation before promoti
 | | Item | Why it matters |
 |---|---|---|
 | ✅ | `robots.txt` allows `/api/v1/`; API answers carry `X-Robots-Tag: noindex` | The pages read their content from the API: while `/api/` was disallowed, search engines rendered every story without it. |
-| 👤 | After the deploy: Google Search Console → *URL inspection* of one story → *Test live URL*: the screenshot must show the headline and outlets; then *Request indexing* and watch *Pages* for a week | Confirms the fix where it counts. |
+| 👤 | After the deploy: Google Search Console → *URL inspection* of one story → *Test live URL*: the page must show the headline and outlets; then *Request indexing* and watch *Pages* for a week | Confirms the fix where it counts. |
 | ✅ | Status is no longer `degraded` because of an outlet disabled in `sources.yaml` | The yellow pill on every page told every visitor something was broken. |
 | ✅ | New analyses keep one entity per person or place and drop an outlet's own name | "Kosovës", "Kosova", "Kosovë" and "Kosovën" were four places; "Gazeta Online Reporteri" the third most-mentioned person. |
 | 👤 | *Free hosting → task: backup*, then *entities-report*, read it, then *entities-merge* | Cleans what is already stored ([OPERATIONS.md](OPERATIONS.md#clean-up-entities-outlets-own-names-case-forms)). |

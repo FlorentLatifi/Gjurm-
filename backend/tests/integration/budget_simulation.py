@@ -32,6 +32,7 @@ class Request:
     visitor: str
     kb: float = 60  # what the answer takes from the database when it is allowed
     front_page: bool = False
+    search_engine: bool = False
     instance: int | None = 0  # None: a new one
 
 
@@ -159,7 +160,7 @@ def simulate(
         if limited:
             budget.learn()
             try:
-                budget.admit(r.visitor, front_page=r.front_page)
+                budget.admit(r.visitor, front_page=r.front_page, search_engine=r.search_engine)
                 with budget.metered(r.visitor):
                     rb._meter.received += int(r.kb * 1024)
             except rb.BudgetSpent as exc:
@@ -212,6 +213,20 @@ def readers(page_views_a_day: float, seed: int = 2, instances: int = 1) -> Itera
         if clock < 7 * 3600:
             at += 7 * 3600 - clock
         yield Request(at, f"reader {rng.randrange(1000)}", 17, instance=rng.randrange(instances))
+
+
+def search_engines(
+    pages_a_day: float, *, own_rule: bool = True, seed: int = 5
+) -> Iterator[Request]:
+    """Stories crawled day and night from many machines, each time through a new function
+    instance, which does not remember who took what. ``own_rule``: whether they are known as
+    search engines, or count as readers like any other."""
+    rng = random.Random(seed)
+    at = 0.0
+    while True:
+        at += rng.expovariate(pages_a_day / 86400)
+        visitor = f"crawler {rng.randrange(60)}"
+        yield Request(at, visitor, 17, search_engine=own_rule, instance=None)
 
 
 def front_page(after: float = 3) -> Iterator[Request]:

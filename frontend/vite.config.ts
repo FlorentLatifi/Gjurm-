@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
 import { interfaceStrings, parseCatalog } from "./src/shared/i18n/extract.ts";
+import lists from "./src/shared/seo/lists.json" with { type: "json" };
+import { sitePages } from "./src/shared/seo/pages.ts";
 
 /**
  * The robots.txt rules. The site is a single-page app: a page's content comes from the public
@@ -16,25 +18,35 @@ import { interfaceStrings, parseCatalog } from "./src/shared/i18n/extract.ts";
  */
 export const ROBOTS_RULES = ["User-agent: *", "Allow: /", "Allow: /api/v1/", "Disallow: /api/v1/admin", "Disallow: /api/"];
 
+const albanian = () => parseCatalog(readFileSync(fileURLToPath(new URL("./src/shared/i18n/sq.ts", import.meta.url)), "utf8"));
+
 /**
- * Emits robots.txt and, when the deployment URL is known at build time (VITE_PUBLIC_URL), the
- * absolute og:image. Canonical links and og:url are set per page (shared/hooks/useTitle): one
- * built into index.html would declare every route a copy of the home page. The sitemap is built
- * by the API from the data (Caddy routes /sitemap.xml there).
+ * Emits robots.txt, an HTML file for every address known at build time (shared/seo/pages.ts) and,
+ * when the deployment URL is known too (VITE_PUBLIC_URL), the absolute og:image. The sitemap is
+ * built by the API from the data (the edge routes /sitemap.xml there).
  */
 function seoFiles(publicUrl: string | undefined): Plugin {
-  const base = (publicUrl || "").replace(/\/$/, "");
+  const base = /^https?:\/\//.test(publicUrl ?? "") ? publicUrl!.replace(/\/$/, "") : "";
   return {
     name: "gjurme-seo-files",
     apply: "build",
     transformIndexHtml() {
-      if (!/^https?:\/\//.test(base)) return [];
+      if (!base) return [];
       return [{ tag: "meta", attrs: { property: "og:image", content: `${base}/og-image.png` }, injectTo: "head" }];
     },
-    generateBundle() {
-      const robots = [...ROBOTS_RULES];
-      if (base) robots.push(`Sitemap: ${base}/sitemap.xml`);
-      this.emitFile({ type: "asset", fileName: "robots.txt", source: robots.join("\n") + "\n" });
+    generateBundle: {
+      order: "post", // once index.html has its scripts and styles
+      handler(_, bundle) {
+        const robots = [...ROBOTS_RULES];
+        if (base) robots.push(`Sitemap: ${base}/sitemap.xml`);
+        this.emitFile({ type: "asset", fileName: "robots.txt", source: robots.join("\n") + "\n" });
+
+        const index = bundle["index.html"];
+        if (index?.type !== "asset") this.error("index.html is not in the bundle");
+        const { "index.html": home, ...others } = sitePages(String(index.source), albanian(), lists, base);
+        index.source = home!;
+        for (const [fileName, source] of Object.entries(others)) this.emitFile({ type: "asset", fileName, source });
+      },
     },
   };
 }
@@ -78,7 +90,7 @@ function clarityProject(): void {
  */
 function translations(): Plugin {
   const file = fileURLToPath(new URL("./src/shared/i18n/sq.ts", import.meta.url));
-  let catalog = parseCatalog(readFileSync(file, "utf8"));
+  let catalog = albanian();
   return {
     name: "gjurme-translations",
     enforce: "pre",
@@ -95,7 +107,7 @@ function translations(): Plugin {
     },
     handleHotUpdate({ file: changed, server }) {
       if (changed !== file) return;
-      catalog = parseCatalog(readFileSync(file, "utf8"));
+      catalog = albanian();
       server.moduleGraph.invalidateAll();
       server.ws.send({ type: "full-reload" });
       return [];

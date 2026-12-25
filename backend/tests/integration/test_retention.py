@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from gjurme.analytics import queries as q
 from gjurme.api.app import create_app
 from gjurme.config import Settings
 from gjurme.db.models import (
@@ -114,10 +115,17 @@ def _count(s: Session, model: Any, *where: Any) -> int:
 
 
 def test_free_hosting_retention_changes_no_public_answer(
-    db: sessionmaker[Session], settings: Settings, make_fetcher: Any
+    db: sessionmaker[Session],
+    settings: Settings,
+    make_fetcher: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fetcher = _sources(db, make_fetcher)
     run_pipeline(settings, db, trigger="test", provider=FakeProvider(), fetcher=fetcher)
+    # The trending names are counted up to the last full minute. One that ends between the two
+    # readings would change them, not the retention: both are taken at the same time.
+    at, spikes = datetime.now(UTC), q.entity_spikes
+    monkeypatch.setattr(q, "entity_spikes", lambda s, _, **kw: spikes(s, at, **kw))
     with db() as s, s.begin():
         articles = list(s.scalars(select(Article.id).order_by(Article.id)))
         first, second = articles[0], articles[1]
@@ -172,6 +180,7 @@ def test_free_hosting_retention_changes_no_public_answer(
         )
     client = TestClient(create_app(settings.model_copy(update={"api_cache_ttl_seconds": 0}), db))
     before = _site(client)
+    assert before["/api/v1/analytics/trends/entities"]["items"]
     free = settings.model_copy(update=FREE)
     with db() as s, s.begin():
         counts = {

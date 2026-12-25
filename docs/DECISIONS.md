@@ -138,7 +138,7 @@ Short records of the decisions that shape the system: context, the decision, and
 
 ## ADR-025: Story link previews for crawlers only
 **Context.** A single-page app serves one `index.html`, so a story shared on Facebook, WhatsApp, X, Telegram or Slack previewed as the home page — the main way news travels in the region.
-**Decision.** Caddy sends known link-preview crawlers, by User-Agent, for `/stories/{id}` to `/api/share/stories/{id}`: a static HTML page with the story's own title, who covered it (in Albanian, ADR-026), canonical URL and image, and a redirect to the real page. Search engines and readers always get the app: no cloaking.
+**Decision.** Caddy sends known link-preview crawlers, by User-Agent, for `/stories/{id}` to `/api/share/stories/{id}`: a static HTML page with the story's own title, who covered it (in Albanian, ADR-026), canonical URL and image, and a redirect to the real page. Search engines and readers always get the app: no cloaking. *Amended by [ADR-045](#adr-045-every-page-says-what-it-is-before-any-script-runs): search engines get the same page, which now holds the whole story and no longer redirects.*
 **Consequences.** Shared stories show what they are. The page carries metadata only (ADR-003), escapes every value and sends the API's strict CSP. A crawler not on the list gets the generic card, which is the previous behaviour.
 
 ## ADR-026: An Albanian interface by default, English on request
@@ -409,3 +409,35 @@ The shared answers are byte for byte the computed ones, headers included.
 - The function starts once more per run: ≈ 1.2 s of CPU, half an hour of the 4 free hours a month.
 - A run outside the rhythm (by hand, 10 minutes after another) does not renew the front page at once; its news appears after the next one, as before.
 - If the refresh stops working nothing breaks: the site falls back to the numbers on the left. The workflow then carries a warning.
+
+## ADR-045: Every page says what it is before any script runs
+**Context.** Every address answered with the same `index.html`: 971 addresses in the sitemap with one title and one description between them, no text, and status 200 even for addresses that do not exist. A search engine learned what a page is only by running its scripts. Google does so, later; most others do not. The preview page of ADR-025 had a fault of its own: the browser inside Viber names the app in its User-Agent like Viber's preview robot, got the preview, and its redirect led back to the preview: 359 loads in ten seconds, and the story never opened.
+**Decision.**
+- **The build writes one HTML file per known address** (`frontend/src/shared/seo/pages.ts`): 12 pages, 19 topics, 37 outlets, each with the title, description and canonical address that its scripts set later. A test renders every static page and compares. The topics and outlets come from the taxonomy and `sources.yaml` through `python -m gjurme.site_lists`; a test fails when the list is old.
+- **Unknown addresses are a 404**, served with the site's own page. Vercel does this itself when no rule matches and the build has a `404.html`. An address has no trailing slash (308; on Vercel its own `trailingSlash` setting).
+- **A story's page is made by the function for crawlers only** (`api/routers/share.py`), with everything the app shows without a click: headline, summary with its AI label, first report, every outlet's headline with link and time, names, related stories, breadcrumbs as structured data. An end-to-end test compares it with the rendered page: nothing in it that a reader does not see, no outlet left out. A story that does not exist is a 404; without the database it is a 503, which tells a search engine to come back, not to forget the page.
+- **It does not redirect.** An app's name in the User-Agent counts only without a browser engine next to it. A browser taken for a crawler gets a readable page.
+- **Search engines come after readers** (ADR-043): once half of the savings are gone they get stories only while a pipeline run keeps the database awake, otherwise 503 with `Retry-After`. The rule uses the shared account, not an instance's memory, and holds for whoever calls themselves a search engine.
+
+**Why not for everyone.** The function needs about 1.8 s when it was asleep, the static file 0.2 s; every visit would cost the free plan's CPU time; and during an outage of the database the site could not even open. Google calls pages for crawlers a workaround, and no cloaking as long as the content is the same ([Google: dynamic rendering](https://developers.google.com/search/docs/crawling-indexing/javascript/dynamic-rendering)): hence the comparison test.
+
+**Measured** (demo data; the readers' rows are 8 simulated days with the real account, 100 to 150 crawled stories a day):
+
+| | before | after |
+|---|---|---|
+| Sitemap addresses with a title, description and canonical address of their own, without scripts | 0 of 971 | all, except nine invented demo outlets |
+| 10 addresses that do not exist: 404 | 0 | 10 for search engines, 9 for readers |
+| 40 stories: readable without scripts, and the same as the reader's page | 0 | 40 |
+| Story opened in Viber's browser | 359 loads, never opens | 1 load |
+| Story asked for by a search engine while the database is down | 200 with the notice | 503 |
+| Home page's HTML | 2,330 bytes | 2,652 bytes |
+| Uncached pages opened by readers: 40, 80, 120 a day | 83 %, 67 %, 59 % | 100 %, 100 %, 89 % |
+| Crawled stories answered at the first try, same days | 89 %, 80 %, 77 % | 53 %, 36 %, 31 % |
+
+**Alternatives.** *Rendering the app on the server*: a second runtime (Node) beside Python, and the function on every visit. *A file per story at build time*: a deployment every half hour. *One share of the budget for all search engines together*: forgotten with each new instance; readers then opened 53 % at 80 a day.
+**Consequences.**
+- A reader who opens a story that does not exist still gets 200, with the page's own "not found" and `noindex`: only the function could know.
+- Search engines pay for the readers: the fewer pages the free plan carries, the more often they are asked to come back. Google slows down on a site that answers 503 often, and drops a page after about two days of them ([Google: HTTP status codes](https://developers.google.com/crawling/docs/troubleshooting/http-status-codes)). The crawl figures above are assumed, not observed: watch Search Console (*Settings → Crawl stats*).
+- Article and name pages keep the general title until their scripts run; they are not in the sitemap.
+- Three lists of crawler names are kept equal in `vercel.json` and the Caddyfile by a test. An unknown crawler gets the app, as before.
+- A new outlet needs `python -m gjurme.site_lists` once, or its page is a 404; CI says so.

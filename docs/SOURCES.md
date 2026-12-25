@@ -75,7 +75,7 @@ Kosovo's and Albania's largest outlets that were missing, checked by [Source val
    gjurme sources validate --strict                                # exit 1 if an enabled source fails
    ```
    The report shows the HTTP status, content type, robots.txt verdict, feed format, item count, the share of items with title / link / date / summary, the date range, and any autodiscovered feed URLs.
-3. If it passes, set `enabled: true`, put the validated URL in `feed_url`, add a dated note, and commit.
+3. If it passes, set `enabled: true`, put the validated URL in `feed_url`, add a dated note, run `uv run python -m gjurme.site_lists` in `backend/` (it writes the list from which the web build makes the outlet's page; a test fails without it), and commit.
 4. Apply it: `gjurme sources sync`. The `migrate` step of every deploy (`gjurme db upgrade`) also syncs, so merging the YAML change and deploying is enough. Syncing is idempotent: it inserts new sources and updates changed metadata. It never deletes a source or its articles; disabling is the removal mechanism.
 
 ## Ratings

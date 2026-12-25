@@ -77,7 +77,8 @@ The integration fixtures migrate a fresh test database once per session with the
 - Keyboard: the skip link is the first stop, and client-side navigation moves focus.
 - 404 page.
 - Resilience at the edge: a page whose code fails to load reloads once and then explains, with the navigation still usable; a missing build file is a `404` with `no-store`, never the app shell; deep links revalidate (`no-cache`).
-- A shared story link previews as that story for link-preview crawlers, while readers get the app.
+- A shared story link previews as that story for link-preview crawlers, while readers get the app, also in Viber's own browser.
+- Before any script runs (`e2e/seo.spec.ts`): pages carry the title they keep, unknown addresses are a `404`, and a story says the same to a search engine as to a reader.
 - axe-core: no serious or critical violations on all 12 pages and on a story page.
 
 ### Failure scenarios (explicitly tested)
