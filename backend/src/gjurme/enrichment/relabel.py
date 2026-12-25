@@ -2,8 +2,8 @@
 
 New rules only reach new articles, so the topic pages would keep the old labels for weeks and the
 topic trends would show a jump on the day the rules changed. This recomputes the topics, and only
-the topics, of articles whose current analysis is the rules'; a model's analysis is never touched. The
-stored analysis (``core.enrichments.output``) keeps the topic the article had before.
+the topics, of articles whose current analysis is the rules'; a model's analysis is never touched.
+The stored analysis (``core.enrichments.output``) keeps the topic the article had before.
 """
 
 from __future__ import annotations

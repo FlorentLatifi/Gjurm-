@@ -262,6 +262,7 @@ class GoldArticle:
     sentiment: str | None
     entities: tuple[EntityOut, ...]
     tokens: tuple[str, ...] = ()  # folded words of headline + excerpt, once recorded
+    url: str = ""  # only the keyword rules read it (the outlet's section)
 
     def article_input(self, excerpt: str | None = None) -> ArticleInput:
         """The input as the ENRICH stage builds it: the real excerpt when recording, else the
@@ -271,6 +272,7 @@ class GoldArticle:
             published=self.published_at.date(),
             title=self.title,
             excerpt=excerpt if excerpt is not None else (" ".join(self.tokens) or None),
+            url=self.url,
         )
 
 
@@ -310,6 +312,7 @@ def load_gold(
                 sentiment=a.get("sentiment"),
                 entities=tuple(ents),
                 tokens=tuple(toks),
+                url=a.get("url") or "",
             )
         )
     return out

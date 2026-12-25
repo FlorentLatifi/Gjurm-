@@ -89,3 +89,9 @@ export function localName(en: string | null, sq: string | null | undefined): str
 export function localName(en: string | null, sq: string | null | undefined): string | null {
   return current === "sq" && sq ? sq : en;
 }
+
+/** The topic to print next to a headline, or null: "other" says nothing about it, and from the
+ * keyword rules it means "not sure" (ADR-046). */
+export function topicName(x: { topic_slug: string | null; topic_name: string | null; topic_name_sq: string | null }): string | null {
+  return x.topic_slug === "other" ? null : localName(x.topic_name, x.topic_name_sq);
+}

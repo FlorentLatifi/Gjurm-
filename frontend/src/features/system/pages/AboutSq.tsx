@@ -32,16 +32,15 @@ export function AboutSq({ topics, status }: AboutProps) {
           i njëjti lajm.</li>
       </ul>
 
-      <h2 id="analysis">2. Analiza me AI</h2>
+      <h2 id="analysis">2. Analiza automatike</h2>
       {status && status.analysis.mode !== "ai" && status.analysis.mode !== "none" && (
         <p className="banner" role="note">
           <strong>Mënyra aktuale:</strong>{" "}
           {status.analysis.mode === "rules"
             ? "të gjithë artikujt e fundit u analizuan"
             : `${formatPercent(status.analysis.rule_based_share ?? 0)} e artikujve të fundit u analizuan`}{" "}
-          me <em>rregulla fjalësh kyçe</em> në vend të modelit gjuhësor të përshkruar më poshtë: temat
-          dhe toni vijnë nga lista fjalësh shqipe, emrat nga fjalët me shkronjë të madhe, dhe nuk ka
-          përmbledhje. Kjo është shumë më pak e saktë. Çdo faqe artikulli tregon cila metodë u përdor.
+          me <em>rregulla fjalësh kyçe</em> në vend të modelit gjuhësor, siç përshkruhet më poshtë.
+          Kjo është më pak e saktë. Çdo faqe artikulli tregon cila metodë u përdor.
           {status.analysis.mode === "mixed" && status.analysis.front_page.ai_share !== null && (
             <>
               {" "}Modeli merr së pari lajmet e kryefaqes (të raportuara nga dy ose më shumë media, në tri
@@ -56,11 +55,17 @@ export function AboutSq({ topics, status }: AboutProps) {
         </p>
       )}
       <ul>
-        <li>Çdo titull me fragmentin e tij analizohet nga një model i madh gjuhësor (çdo faqe artikulli
-          e emërton modelin), i cili kthen një përshkrim të strukturuar: temën kryesore (nga një listë
+        <li>Një model i madh gjuhësor lexon titullin me fragmentin e tij (faqja e artikullit e
+          emërton modelin) dhe kthen një përshkrim të strukturuar: temën kryesore (nga një listë
           e caktuar me {topics} tema), deri në tri tema dytësore, tonin, llojin e ngjarjes,
           personat, organizatat dhe vendet, shtetet, një përmbledhje njëfjalishe në anglisht dhe një
           vlerësim të sigurisë.</li>
+        <li>Një artikull që nuk e ka lexuar asnjë model i merr temën, tonin dhe emrat nga{" "}
+          <strong>rregulla fjalësh kyçe</strong>, dhe nuk ka përmbledhje. Për temën, rregullat shohin ku e ka
+          vendosur vetë mediumi artikullin (rubrikën ose kategorinë) dhe fjalët treguese në titull e në
+          fragment. Kur këto thonë shumë pak, artikulli mbetet pa temë, në vend të një hamendjeje.</li>
+        <li>Një lajm e merr temën nga artikujt e tij që i ka lexuar një model; vetëm kur nuk ka asnjë,
+          vendosin rregullat e fjalëve kyçe.</li>
         <li>Rezultati kontrollohet kundrejt një skeme të rreptë. Emrat që nuk gjenden në titull ose në
           fragment hidhen poshtë si shpikje të mundshme. Analizat e dështuara provohen sërish dhe
           regjistrohen; asnjë nuk humbet në heshtje.</li>
@@ -157,7 +162,7 @@ export function AboutSq({ topics, status }: AboutProps) {
 
       <h2>7. Kufizimet</h2>
       <ul>
-        <li>AI mund t’i klasifikojë gabim temat ose tonin, të bashkojë ose të ndajë emra (“Kurti” dhe
+        <li>Analiza mund t’i klasifikojë gabim temat ose tonin, të bashkojë ose të ndajë emra (“Kurti” dhe
           “Albin Kurti”) dhe të humbasë emra. Etiketat e veçanta janë orientuese; shifrat e
           përgjithshme janë më të besueshme.</li>
         <li>Mbulimi kufizohet te mediat më poshtë dhe te ajo që japin burimet e tyre RSS; mediat që

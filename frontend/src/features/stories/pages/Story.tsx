@@ -29,7 +29,7 @@ import { groupOf, markColor, segmentsByKey } from "../lensGroup";
 import { storyQueries } from "../queries";
 import { StoryTrace } from "../StoryTrace";
 import { isPositiveId } from "@/shared/lib/ids";
-import { getLang, localName, t, tn } from "@/shared/i18n";
+import { getLang, localName, t, tn, topicName } from "@/shared/i18n";
 
 function OutletLink({ story, a }: { story: StoryDetail; a: StoryArticle }) {
   const href = safeHref(a.url);
@@ -141,7 +141,7 @@ export function StoryPage() {
       <header className="story-head">
         <p className="story-head__crumb">
           <Link to="/">← {t("Top stories")}</Link>
-          {s.topic_slug && <Link className="kicker" to={`/topics/${s.topic_slug}`}>{localName(s.topic_name, s.topic_name_sq)}</Link>}
+          {topicName(s) && <Link className="kicker" to={`/topics/${s.topic_slug}`}>{topicName(s)}</Link>}
         </p>
         <h1 lang={s.language}>{s.title}</h1>
         {summary && (
@@ -267,7 +267,7 @@ export function StoryPage() {
             <p>{t("Topics and names in this story.")}</p>
           </div>
           <div className="chips">
-            {s.topics.map((tp) => <Link key={tp.slug} className="chip" to={`/topics/${tp.slug}`}>{localName(tp.name_en, tp.name_sq)}</Link>)}
+            {s.topics.filter((tp) => tp.slug !== "other").map((tp) => <Link key={tp.slug} className="chip" to={`/topics/${tp.slug}`}>{localName(tp.name_en, tp.name_sq)}</Link>)}
             {s.entities.map((e) => (
               <Link key={e.id} className="chip" to={`/entities/${e.id}`}>{e.name} · {ENTITY_TYPE_LABEL[e.type]}</Link>
             ))}
