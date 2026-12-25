@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -14,8 +15,10 @@ from pydantic import ValidationError
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from gjurme.analytics import stories as st
 from gjurme.analytics.stories import RELATED_POOL, FollowedOutlet, followed_on
 from gjurme.api.app import create_app
+from gjurme.api.routers import share
 from gjurme.config import Settings
 from gjurme.db.models import Article, Source, Story, Topic
 from gjurme.enrichment.schema import EnrichmentOutput
@@ -1135,9 +1138,95 @@ def test_link_preview_carries_the_story_and_escapes_it(
         )
     hostile = client.get(f"/api/share/stories/{story_id}").text
     assert "<script>" not in hostile and "&lt;script&gt;" in hostile
+    assert hostile.count("</script>") == 1  # the breadcrumbs' own
+    assert "alert(1)" in breadcrumbs(hostile)[-1]["name"]
 
     missing = client.get("/api/share/stories/999999")
     assert missing.status_code == 404 and 'content="http://localhost:5173/"' in missing.text
+    assert '<meta name="robots" content="noindex">' in missing.text
+
+
+def breadcrumbs(page: str) -> list[dict[str, Any]]:
+    [data] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page)
+    steps: list[dict[str, Any]] = json.loads(data)["itemListElement"]
+    return steps
+
+
+def test_search_engines_read_what_the_app_shows(
+    client: TestClient, db: sessionmaker[Session], clustered: dict[str, Any]
+) -> None:
+    """ADR-045. The same comparison against the rendered page: frontend/e2e/seo.spec.ts."""
+    story_id = clustered["budget_story"]
+    resp = client.get(f"/api/share/search/stories/{story_id}")
+    page = resp.text
+    assert resp.status_code == 200 and "User-Agent" in resp.headers["vary"]
+    assert "x-robots-tag" not in resp.headers and "noindex" not in page
+    # a browser taken for a crawler would come back here without end
+    assert "http-equiv" not in page and "refresh" not in resp.headers
+
+    story = client.get(f"/api/v1/stories/{story_id}").json()
+    site = "http://localhost:5173"
+    assert f'<link rel="canonical" href="{site}/stories/{story_id}">' in page
+    assert f"<title>{escape_attr(story['title'])} · GJURMË</title>" in page
+    assert len(story["articles"]) > 1
+    for a in story["articles"]:
+        link = f'<a href="{escape_attr(a["url"])}">{escape_attr(a["title"])}</a>'
+        assert f'<a href="{site}/sources/{a["source_slug"]}">{a["source_name"]}</a>: {link}' in page
+    first = next(a for a in story["articles"] if a["is_first"])
+    assert f'pari nga <a href="{site}/sources/{first["source_slug"]}">' in page
+    for topic in story["topics"]:
+        assert f'<a href="{site}/topics/{topic["slug"]}">' in page
+    for entity in story["entities"]:
+        assert f'<a href="{site}/entities/{entity["id"]}">' in page
+    for other in story["related"]:
+        assert f'<a href="{site}/stories/{other["id"]}">' in page
+    assert escape_attr(story["summary_sq"]) in page and "(përmbledhje nga AI)" in page
+    steps = breadcrumbs(page)
+    assert steps[0]["item"] == f"{site}/" and steps[-1]["name"] == story["title"]
+    assert [s["position"] for s in steps] == list(range(1, len(steps) + 1))
+
+    assert client.get("/api/share/search/stories/999999").status_code == 404
+
+    # only a web address becomes a link
+    with db() as s, s.begin():
+        s.execute(
+            update(Article).where(Article.story_id == story_id).values(url="javascript:alert(1)")
+        )
+    unsafe = client.get(f"/api/share/search/stories/{story_id}").text
+    assert "javascript:" not in unsafe and escape_attr(story["title"]) in unsafe
+
+
+def test_the_crawlers_page_labels_a_summary_as_the_app_does() -> None:
+    def line(**story: Any) -> str:
+        return share._summary_line({"summary_en": None, "summary_sq": None, **story})
+
+    whole = {"summary_scope": "story", "summary_outlets": 3}
+    of_three = "(përmbledhje nga AI e raportimeve të 3 mediave; mund të ketë gabime, lexoni"
+    assert of_three in line(summary_sq="Kuvendi miratoi.", **whole)
+    assert "raportimit të 1 medias;" in line(summary_sq="K.", **whole | {"summary_outlets": 1})
+    assert "(përmbledhje nga AI)" in line(summary_sq="Kuvendi.", summary_en="Parliament.")
+    english = line(summary_en="Parliament <b>.")
+    assert '<span lang="en">Parliament &lt;b&gt;.</span>' in english
+    assert "(përmbledhje nga AI, në anglisht)" in english
+    # the keyword rules' placeholder is no summary
+    assert line(summary_sq="[headline, no AI summary] X", summary_en="[headline] X") == ""
+    assert line() == ""
+
+
+def test_one_computation_serves_readers_and_crawlers(
+    db: sessionmaker[Session],
+    settings: Settings,
+    clustered: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = TestClient(create_app(settings.model_copy(update={"api_cache_ttl_seconds": 60}), db))
+    computed: list[int] = []
+    detail = st.story_detail
+    monkeypatch.setattr(st, "story_detail", lambda s, i: computed.append(i) or detail(s, i))
+    story = clustered["budget_story"]
+    for prefix in ("/api/v1", "/api/share", "/api/share/search", "/api/v1"):
+        assert client.get(f"{prefix}/stories/{story}").status_code == 200
+    assert computed == [story]
 
 
 def test_story_previews_never_reach_a_cdn_cache(
@@ -1154,8 +1243,9 @@ def test_story_previews_never_reach_a_cdn_cache(
     )
     client = TestClient(create_app(app_settings, db))
     story = clustered["budget_story"]
-    preview = client.get(f"/api/share/stories/{story}")
-    assert preview.status_code == 200 and "cdn-cache-control" not in preview.headers
+    for path in (f"/api/share/stories/{story}", f"/api/share/search/stories/{story}"):
+        page = client.get(path)
+        assert page.status_code == 200 and "cdn-cache-control" not in page.headers
     assert "cdn-cache-control" in client.get(f"/api/v1/stories/{story}").headers
 
 

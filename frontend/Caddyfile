@@ -29,13 +29,45 @@
 		respond 404
 	}
 
-	# Shared story links: link-preview crawlers (and only them) get the story's own title and
-	# description (backend api/routers/share.py); readers and search engines get the app.
+	# One address per page: without the trailing slash.
+	@trailing_slash {
+		path_regexp ^/([\w-]+/)+$
+		not path /api/* /health/*
+	}
+	handle @trailing_slash {
+		route {
+			uri strip_suffix /
+			redir {uri} 308
+		}
+	}
+
+	# A story's address, for crawlers: the story as plain HTML (backend api/routers/share.py).
+	# Search engines and link previews do not wait for the app's scripts; readers get the app.
+	# vercel.json has the same rules.
+	@story_search {
+		path_regexp story ^/stories/([1-9][0-9]*)$
+		header_regexp User-Agent (?i)(googlebot|google-inspectiontool|bingbot|duckduckbot|applebot|yandexbot|oai-searchbot|perplexitybot)
+	}
+	handle @story_search {
+		rewrite * /api/share/search/stories/{re.story.1}
+		reverse_proxy {$API_UPSTREAM:api:8000}
+	}
 	@story_preview {
-		path_regexp story ^/stories/([0-9]+)$
-		header_regexp User-Agent (?i)(facebookexternalhit|twitterbot|slackbot|linkedinbot|whatsapp|telegrambot|discordbot|skypeuripreview|redditbot|viber|pinterestbot|embedly|iframely|mastodon|bluesky)
+		path_regexp story ^/stories/([1-9][0-9]*)$
+		header_regexp User-Agent (?i)(facebookexternalhit|twitterbot|slackbot|linkedinbot|telegrambot|discordbot|skypeuripreview|redditbot|viberbot|pinterestbot|embedly|iframely)
 	}
 	handle @story_preview {
+		rewrite * /api/share/stories/{re.story.1}
+		reverse_proxy {$API_UPSTREAM:api:8000}
+	}
+	# These names are the apps', and an app's built-in browser can carry its name too (Viber's
+	# does): whatever is a browser is a reader.
+	@story_preview_app {
+		path_regexp story ^/stories/([1-9][0-9]*)$
+		header_regexp User-Agent (?i)(viber|whatsapp|mastodon|bluesky)
+		not header_regexp User-Agent AppleWebKit
+	}
+	handle @story_preview_app {
 		rewrite * /api/share/stories/{re.story.1}
 		reverse_proxy {$API_UPSTREAM:api:8000}
 	}
@@ -77,13 +109,26 @@
 			header Cache-Control "no-store"
 			respond 404
 		}
-		# Everything else — the HTML of every route, theme.js, manifest, icons — revalidates on
-		# each load (ETag), so a deploy is picked up at once. try_files must stay inside this
-		# handle: at the outer level it runs before `handle` and would rewrite /assets/* too.
-		handle {
-			header Cache-Control "no-cache"
-			try_files {path} /index.html
+		# Everything else — the HTML of every page, theme.js, manifest, icons — revalidates on
+		# each load (ETag), so a deploy is picked up at once. The build writes one HTML file per
+		# page, topic and outlet (src/shared/seo/pages.ts); single stories, articles and names
+		# share app.html; any other address is a 404, which is the app too.
+		header Cache-Control "no-cache"
+		@item path_regexp ^/(stories|articles|entities)/[1-9][0-9]*$
+		handle @item {
+			rewrite * /app.html
 			file_server
+		}
+		@page file {path} {path}/index.html {path}.html
+		handle @page {
+			rewrite * {file_match.relative}
+			file_server
+		}
+		handle {
+			rewrite * /404.html
+			file_server {
+				status 404
+			}
 		}
 	}
 

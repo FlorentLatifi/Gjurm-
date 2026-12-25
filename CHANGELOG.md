@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (search engines and shared links, 2026-12-25)
+- **Every page has its own title, description and address before any script runs** ([ADR-045](docs/DECISIONS.md#adr-045-every-page-says-what-it-is-before-any-script-runs)). All 971 addresses in the sitemap shared one title and had no text, and addresses that do not exist answered 200. The build now writes a file for each page, topic and outlet; unknown addresses are a 404; search engines get each story as a plain page with every outlet's headline, compared with the reader's page by a test.
+- **A shared story opens in Viber.** Viber's own browser was taken for its preview robot and reloaded the preview without end.
+- Without the database a search engine is told to come back (503) instead of getting the outage notice as the story's content.
+- When the readers' budget runs low, search engines wait before readers do.
+
 ### Changed (free hosting, 2026-12-25)
 - **Opening the front page no longer wakes the database** ([ADR-044](docs/DECISIONS.md#adr-044-make-the-front-page-once-per-run-while-the-database-is-awake)). Each pipeline run asks the site for the front page as it ends (`gjurme refresh-front-page`), and all function instances share the answers in Vercel's Runtime Cache. In a simulated month this saves about 500 wake-ups and 13 to 16 compute hours, and more ordinary readers fit into the budget: at 120 pages a day that no cache holds, 85 % open instead of 62 %; at 80 a day all do.
 - API: the header `X-Front-Page` on the front page's answers says when they were made and where they came from.
