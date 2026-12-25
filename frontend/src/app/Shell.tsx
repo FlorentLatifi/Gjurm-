@@ -140,7 +140,7 @@ export function Shell() {
       <footer className="site-footer">
         <div className="site-footer__inner">
           <p>
-            {t("Headlines belong to their publishers — every item links to the original article. Topics, entities, tone and summaries are AI-generated and can be wrong; outlet ratings are editorial.")}{" "}
+            {t("Headlines belong to their publishers — every item links to the original article. Topics, names and tone come from an AI model or from keyword rules, summaries from AI; all can be wrong. Outlet ratings are editorial.")}{" "}
             <Link to="/about">{t("How it works")}</Link>
           </p>
           <p>

@@ -179,6 +179,15 @@ An outlet that edits a headline after publishing sometimes lists the edit as a n
 
 On a server: `gjurme dedup-revisions --days 60` (report) and `--apply`. Both hold the pipeline lock.
 
+### Changed topic rules
+
+After a deployment that changes the keyword rules' topics (`RULES_VERSION` in `enrichment/topic_rules.py`, [ADR-046](DECISIONS.md#adr-046-topics-from-evidence-or-none)), only new articles get the new topics. The stored ones need one run, or the topic pages stay mixed for weeks and the trends show a jump on that day:
+
+1. *Actions → Free hosting → Run workflow → task: topics-report*: how many articles of the last 35 days would move, between which topics (`moves`), with 60 headlines; it changes nothing.
+2. *task: topics-relabel*: the same, applied, and the topic of their stories with it. Articles a model analysed are never touched. Running it again finds nothing. It cannot be undone except by going back to the earlier rules and running it once more, but `core.enrichments.output` keeps each article's earlier topic.
+
+On a server: `gjurme topics-relabel` (report) and `--apply`. Both hold the pipeline lock.
+
 ### Check or retune story clustering
 **Measure first.** `gj stories-eval` (in `backend/`, no database needed) scores the clustering on the hand-labelled live news in `tests/fixtures/stories/`: precision (pairs of articles in one story that report one event) and recall (pairs of one event that share a story), with the worst pairs listed. Try a value before setting it, e.g. `gj stories-eval --member-threshold 0.45`; how to add a sample from the live feeds is in [TESTING.md](TESTING.md#story-clustering-against-labelled-news). `gj stories-review --hours 48` lists the multi-outlet stories, the weakest member of each story (possible wrong merges) and the closest near misses (possible missed merges) on a running database; the *Source validation* workflow publishes it for the live feeds.
 

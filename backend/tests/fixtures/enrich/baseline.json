@@ -1,7 +1,7 @@
 {
   "keyword rules (headline + input words, rerun in CI)": {
     "topic_accuracy": 0.3,
-    "topic_macro_f1": 0.299,
+    "topic_macro_f1": 0.2714,
     "sentiment_accuracy": 0.6,
     "entity_precision": 0.4,
     "entity_recall": 0.2439,

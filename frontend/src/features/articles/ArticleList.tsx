@@ -6,7 +6,7 @@ import { formatDateTime, hostOf, safeHref, summaryFor } from "@/shared/lib/forma
 import { recordRead } from "@/stores/reading";
 import { SentimentChip } from "@/ui/SentimentChip";
 import "./articles.css";
-import { localName, t } from "@/shared/i18n";
+import { t, topicName } from "@/shared/i18n";
 
 /**
  * Article rows: the headline links to the ORIGINAL publisher page (never republished here),
@@ -37,9 +37,9 @@ export function ArticleList({ items, filters }: { items: ArticleSummary[]; filte
                 <time dateTime={a.published_at}>{formatDateTime(a.published_at)}</time>
                 {a.published_at_estimated && <span title={t("The feed gave no usable date; time first seen")}> {t("(est.)")}</span>}
               </span>
-              {a.topic_slug && (
+              {topicName(a) && (
                 <Link className="chip" to={withFilters(`/topics/${a.topic_slug}`, filters)}>
-                  {localName(a.topic_name, a.topic_name_sq)}
+                  {topicName(a)}
                 </Link>
               )}
               <SentimentChip label={a.sentiment_label} />
