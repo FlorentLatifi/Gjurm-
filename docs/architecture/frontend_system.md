@@ -328,7 +328,7 @@ handle {
 }
 ```
 
-Verified against Caddy 2.11.4 (and in the end-to-end suite). `try_files` must sit inside the last `handle`: at the outer level Caddy runs it before `handle`, rewriting `/assets/missing.js` to `/index.html`. The long cache applies only to files that exist, so a 404 during a deploy switchover cannot be cached for a year.
+Verified against Caddy 2.11.4 (and in the end-to-end suite). Since [ADR-045](../DECISIONS.md#adr-045-every-page-says-what-it-is-before-any-script-runs) the fallback is no longer `index.html` for every address but the page's own file, or `404.html` with status 404. `try_files` must sit inside the last `handle`: at the outer level Caddy runs it before `handle`, rewriting `/assets/missing.js` to `/index.html`. The long cache applies only to files that exist, so a 404 during a deploy switchover cannot be cached for a year.
 
 ### Deploy-skew resilience (F1)
 
@@ -340,6 +340,8 @@ Verified against Caddy 2.11.4 (and in the end-to-end suite). `try_files` must si
 One since ADR-032: **Gjurme Serif**, Source Serif 4 (OFL) cut by `scripts/build-font.py` to weights 400–700 at the text optical size, Latin-1 and the regional letters (285 glyphs, 30 KB). It is not preloaded: `font-display: swap` over Georgia or Noto Serif scaled with `size-adjust` to the same widths (measured on Albanian headlines at 400 and 700), so the first paint is not delayed and lines do not reflow when it arrives. The interface stays the reader's system sans. The fonts budget is 31 KB (ADR-028 had none; Newsreader was 38 KB).
 
 ### Link previews (F11)
+
+*Since [ADR-045](../DECISIONS.md#adr-045-every-page-says-what-it-is-before-any-script-runs) search engines get this page too, it holds the whole story and does not redirect, and every other page has an HTML file of its own (`shared/seo/pages.ts`).*
 
 Built ([ADR-025](../DECISIONS.md#adr-025-story-link-previews-for-crawlers-only)): Caddy sends link-preview crawlers — by User-Agent, never search engines or readers — for `/stories/{id}` to `/api/share/stories/{id}`, a static HTML page with the story's title, who covered it, canonical URL, image and a redirect to the real page. Metadata only, every value escaped, the API's strict CSP.
 

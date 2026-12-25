@@ -89,6 +89,19 @@ def test_an_ordinary_day_is_not_limited(db: sessionmaker[Session]) -> None:
     assert month.share_served("reader") == 1
 
 
+def test_search_engines_take_no_page_from_a_reader(db: sessionmaker[Session]) -> None:
+    """150 stories crawled a day, each through an instance that remembers nothing (ADR-045)."""
+
+    def month(own_rule: bool) -> sim.Month:
+        crawl = sim.search_engines(150, own_rule=own_rule)
+        return sim.simulate(db, sim.together(sim.front_page(), crawl, sim.readers(80)), 6)
+
+    after = month(True)
+    assert after.share_served("reader") == after.share_served("front") == 1
+    assert after.share_served("crawler") > 0.3  # they come back for the rest
+    assert month(False).share_served("reader") < 0.9
+
+
 # ------------------------------------------------------------------------------------------
 # The account
 # ------------------------------------------------------------------------------------------
@@ -316,6 +329,18 @@ def test_whoever_took_the_most_waits_first(
     refused = client.get("/api/v1/stories?days=10", headers=greedy)
     assert (refused.status_code, refused.json()["error"]["code"]) == (429, "over_budget")
     assert client.get("/api/v1/stories?days=10", headers=other).status_code == 200
+
+
+def test_search_engines_wait_before_any_reader_does(
+    db: sessionmaker[Session], settings: Settings
+) -> None:
+    client = TestClient(create_app(limited(settings), db))
+    # a third of the savings left: no pipeline run is known, so the database would be woken
+    spend(db, bytes=80 * MB, awake=20_000)
+    crawl = client.get("/api/share/search/stories/1")
+    assert crawl.status_code == 503 and int(crawl.headers["retry-after"]) >= 120
+    assert client.get("/api/share/stories/1").status_code == 404  # someone shares it: answered
+    assert client.get("/api/v1/stories/1").status_code == 404
 
 
 def test_a_new_instance_learns_the_state_from_the_cdn(

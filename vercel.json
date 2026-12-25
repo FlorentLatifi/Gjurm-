@@ -17,12 +17,41 @@
   },
   "rewrites": [
     {
-      "source": "/stories/:id(\\d+)",
+      "source": "/stories/:id([1-9]\\d*)",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*([fF][aA][cC][eE][bB][oO][oO][kK][eE][xX][tT][eE][rR][nN][aA][lL][hH][iI][tT]|[tT][wW][iI][tT][tT][eE][rR][bB][oO][tT]|[sS][lL][aA][cC][kK][bB][oO][tT]|[lL][iI][nN][kK][eE][dD][iI][nN][bB][oO][tT]|[wW][hH][aA][tT][sS][aA][pP][pP]|[tT][eE][lL][eE][gG][rR][aA][mM][bB][oO][tT]|[dD][iI][sS][cC][oO][rR][dD][bB][oO][tT]|[sS][kK][yY][pP][eE][uU][rR][iI][pP][rR][eE][vV][iI][eE][wW]|[rR][eE][dD][dD][iI][tT][bB][oO][tT]|[vV][iI][bB][eE][rR]|[pP][iI][nN][tT][eE][rR][eE][sS][tT][bB][oO][tT]|[eE][mM][bB][eE][dD][lL][yY]|[iI][fF][rR][aA][mM][eE][lL][yY]|[mM][aA][sS][tT][oO][dD][oO][nN]|[bB][lL][uU][eE][sS][kK][yY]).*"
+          "value": ".*([gG][oO][oO][gG][lL][eE][bB][oO][tT]|[gG][oO][oO][gG][lL][eE]-[iI][nN][sS][pP][eE][cC][tT][iI][oO][nN][tT][oO][oO][lL]|[bB][iI][nN][gG][bB][oO][tT]|[dD][uU][cC][kK][dD][uU][cC][kK][bB][oO][tT]|[aA][pP][pP][lL][eE][bB][oO][tT]|[yY][aA][nN][dD][eE][xX][bB][oO][tT]|[oO][aA][iI]-[sS][eE][aA][rR][cC][hH][bB][oO][tT]|[pP][eE][rR][pP][lL][eE][xX][iI][tT][yY][bB][oO][tT]).*"
+        }
+      ],
+      "destination": "/api/index?__path=api/share/search/stories/:id"
+    },
+    {
+      "source": "/stories/:id([1-9]\\d*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([fF][aA][cC][eE][bB][oO][oO][kK][eE][xX][tT][eE][rR][nN][aA][lL][hH][iI][tT]|[tT][wW][iI][tT][tT][eE][rR][bB][oO][tT]|[sS][lL][aA][cC][kK][bB][oO][tT]|[lL][iI][nN][kK][eE][dD][iI][nN][bB][oO][tT]|[tT][eE][lL][eE][gG][rR][aA][mM][bB][oO][tT]|[dD][iI][sS][cC][oO][rR][dD][bB][oO][tT]|[sS][kK][yY][pP][eE][uU][rR][iI][pP][rR][eE][vV][iI][eE][wW]|[rR][eE][dD][dD][iI][tT][bB][oO][tT]|[vV][iI][bB][eE][rR][bB][oO][tT]|[pP][iI][nN][tT][eE][rR][eE][sS][tT][bB][oO][tT]|[eE][mM][bB][eE][dD][lL][yY]|[iI][fF][rR][aA][mM][eE][lL][yY]).*"
+        }
+      ],
+      "destination": "/api/index?__path=stories/:id"
+    },
+    {
+      "source": "/stories/:id([1-9]\\d*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([vV][iI][bB][eE][rR]|[wW][hH][aA][tT][sS][aA][pP][pP]|[mM][aA][sS][tT][oO][dD][oO][nN]|[bB][lL][uU][eE][sS][kK][yY]).*"
+        }
+      ],
+      "missing": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*AppleWebKit.*"
         }
       ],
       "destination": "/api/index?__path=stories/:id"
@@ -44,8 +73,16 @@
       "destination": "/api/index?__path=health"
     },
     {
-      "source": "/:path((?!api/|assets/|_vercel/).*)",
-      "destination": "/index.html"
+      "source": "/:kind(stories|articles|entities)/:id([1-9]\\d*)",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/:kind(topics|sources)/:slug([\\w-]+)",
+      "destination": "/:kind/:slug.html"
+    },
+    {
+      "source": "/:page(blindspot|my-news|dashboard|trends|topics|entities|sources|articles|about|who-we-are|privacy|status)",
+      "destination": "/:page.html"
     }
   ],
   "headers": [

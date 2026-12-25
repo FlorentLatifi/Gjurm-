@@ -80,19 +80,28 @@ def date_range(
 DateRangeDep = Annotated[Range, Depends(date_range)]
 
 
-def cached(request: Request, compute: Callable[[], Any], ttl: float | None = None) -> Any:
+def cached(
+    request: Request,
+    compute: Callable[[], Any],
+    ttl: float | None = None,
+    *,
+    key: str | None = None,
+    search_engine: bool = False,
+) -> Any:
     """Serve an answer from the in-process cache, or compute it. Every public answer that reads
-    the database goes through here: this is where the readers' budget is asked and charged."""
+    the database goes through here: this is where the readers' budget is asked and charged.
+    ``key``: the answer's name, when another endpoint gives the same one. ``search_engine``:
+    readers come first (api/budget.py)."""
     state = request.app.state
     budget: ReaderBudget = state.budget
-    key = cache_key(request)
+    key = key or cache_key(request)
     if not budget.enabled:
         return state.cache.get_or_set(key, compute, ttl)
     visitor = rate_key(client_ip(request, state.settings.trust_proxy_headers))
     front_page = key in FRONT_PAGE
 
     def within_budget() -> Any:
-        budget.admit(visitor, front_page=front_page)
+        budget.admit(visitor, front_page=front_page, search_engine=search_engine)
         with budget.metered(visitor):
             return compute()
 

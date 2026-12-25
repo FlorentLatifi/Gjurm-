@@ -27,7 +27,7 @@ const TOP = 3;
  * stories in a side column, then the rest of the feed. Every story shows how its coverage splits.
  */
 export default function StoriesPage() {
-  useTitle("", t("Albanian and Balkan news grouped into stories, with how each outlet covered them."));
+  useTitle("");
   const [params, setParams] = useSearchParams();
   const ids = { topic: useId(), region: useId(), q: useId(), panel: useId() };
   const [filtersOpen, setFiltersOpen] = useState(false);

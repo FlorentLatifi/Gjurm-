@@ -189,7 +189,7 @@ Every public answer carries a weak `ETag` (a hash of its body). A browser that s
 | GET | `/articles` | Search/filter: `q`, `topic`, `entity`, `sentiment`, `sort`, `page`, `page_size` (≤ 100). Never returns the publisher excerpt. |
 | GET | `/articles/{id}` | Article metadata, AI analysis, topics, entities, related coverage, link to the original |
 
-Outside `/api/v1` and the OpenAPI schema: `GET /api/share/stories/{id}` returns a small HTML page with a story's title, who covered it and a redirect to `/stories/{id}`. Caddy sends link-preview crawlers (by User-Agent) there for shared story links; readers and search engines get the app ([ADR-025](DECISIONS.md#adr-025-story-link-previews-for-crawlers-only)).
+Outside `/api/v1` and the OpenAPI schema: `GET /api/share/stories/{id}` returns a story as a plain HTML page: what the app shows, without scripts. The edge sends link-preview crawlers (by User-Agent) there for `/stories/{id}`, and search engines to `GET /api/share/search/stories/{id}`, the same page with a lower place in the readers' budget; readers get the app ([ADR-045](DECISIONS.md#adr-045-every-page-says-what-it-is-before-any-script-runs)).
 
 ### Operational
 
@@ -217,7 +217,7 @@ Outside `/api/v1` and the OpenAPI schema: `GET /api/share/stories/{id}` returns 
 
 ## Request lifecycle (API)
 
-1. Caddy: TLS, HSTS, strict CSP for the SPA, link-preview crawlers on `/stories/{id}` routed to the share page, static files with immutable caching for hashed assets (a missing chunk is a `404` with `no-store`, never the app shell) and `no-cache` revalidation for the HTML of every route and the other unhashed files, reverse proxy with `X-Forwarded-For`.
+1. Caddy: TLS, HSTS, strict CSP for the SPA, crawlers on `/stories/{id}` routed to the share page, one HTML file per page (`404.html` with status 404 for unknown addresses, `app.html` for stories, articles and names), static files with immutable caching for hashed assets (a missing chunk is a `404` with `no-store`, never the app shell) and `no-cache` revalidation for the HTML of every route and the other unhashed files, reverse proxy with `X-Forwarded-For`.
 2. Middleware: request id → rate limit (per client IP; token buckets `default` / `search` / `admin`) → security headers → timing metrics.
 3. Router: validated query params → cache lookup (key = path + normalized query) → on free hosting the front page's copies, made once per run and shared by all instances ([ADR-044](DECISIONS.md#adr-044-make-the-front-page-once-per-run-while-the-database-is-awake)), and the readers' budget ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) → one `analytics/queries.py` function → typed response.
 4. Exceptions become the error envelope; 5xx never leak internals and are logged with the request id.

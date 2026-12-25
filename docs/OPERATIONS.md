@@ -138,7 +138,7 @@ Neon stops the database when a month's compute (100 CU-hours) or transfer (5 GB)
 
 ### Readers see "today's share is used up"
 
-The readers' budget for the free database ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) is empty: a flood, a crawler, or more readers than the free plan carries. The front page still works, and every page opens during each pipeline run and 2 minutes after it. The API logs `reader budget used up` once an hour.
+The readers' budget for the free database ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) is empty: a flood, a crawler, or more readers than the free plan carries. The front page still works, and every page opens during each pipeline run and 2 minutes after it. Search engines are turned away first, at half of the savings, with a 503 that asks them to come back: Search Console may show some of these. The API logs `reader budget used up` once an hour.
 
 ```sql
 SELECT round((value->>'bytes')::numeric / 1048576) AS mb_left,

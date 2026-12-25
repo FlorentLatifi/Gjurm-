@@ -1,7 +1,8 @@
 # GJURMË source registry — the single place where news sources are declared.
 #
 # Adding a source = add an entry here, run `gjurme sources validate --slug <slug>` and then
-# `gjurme sources sync`. No code changes are required.
+# `gjurme sources sync`, and `python -m gjurme.site_lists` so that the site has a page for it.
+# No code changes are required.
 #
 # Every `enabled: true` source below was verified by the "Source validation" GitHub Actions
 # workflow (open egress) — see docs/SOURCES.md for the evidence table. Candidates stay
