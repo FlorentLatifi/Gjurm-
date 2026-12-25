@@ -28,7 +28,14 @@ jobs:
         # --retry-max-time: curl obeys Retry-After, and an outage's says 30 minutes (ADR-039)
         run: |
           curl -fsS --retry 3 --retry-delay 10 --retry-max-time 60 -o /dev/null "$URL/"
-          curl -fsS --retry 3 --retry-delay 10 --retry-max-time 60 "$URL/health"
+          # curl's -f lets a redirect pass, and the app's own page is a 200 too: only the API's
+          # answer counts.
+          answer="$RUNNER_TEMP/health.json"
+          code="$(curl -sS --retry 3 --retry-delay 10 --retry-max-time 60 -o "$answer" -w '%{http_code}' "$URL/health")"
+          if [ "$code" != 200 ] || ! jq -e '.status == "ok"' "$answer"; then
+            echo "::error::The API does not answer /health with 200 and \"status\":\"ok\" (HTTP $code)"
+            exit 1
+          fi
       - name: Pipeline is fresh (and so the database reachable)
         env:
           # the status page's 150 minutes, plus the 30 minutes a CDN copy of it may be old
