@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import time
 import uuid
@@ -28,6 +29,7 @@ from starlette.concurrency import run_in_threadpool
 from gjurme import __version__
 from gjurme.api.budget import BudgetSpent, ReaderBudget, count_received, state_on_cdn
 from gjurme.api.edge_cache import EdgeClock, cdn_cache_control
+from gjurme.api.front_page import COPY_HEADER, FrontPage, SharedCopies
 from gjurme.api.metrics import ApiMetrics, PipelineCollector
 from gjurme.api.routers.ops import admin_router, health_router
 from gjurme.api.routers.public import router as public_router
@@ -102,6 +104,9 @@ def create_app(
     app.state.edge_clock = EdgeClock(session_factory)
     app.state.budget = budget = ReaderBudget(
         settings, session_factory, cdn_state=state_on_cdn(settings.public_base_url)
+    )
+    app.state.front_page = FrontPage(
+        app.state.front_cache, budget, SharedCopies(os.environ.get("VERCEL_GIT_COMMIT_SHA", ""))
     )
     if budget.enabled:
         count_received(session_factory.kw["bind"])
@@ -194,6 +199,8 @@ def create_app(
         app.state.metrics.latency.labels(template).observe(elapsed)
 
         response.headers["X-Request-ID"] = rid
+        if copy := getattr(request.state, "front_page", None):
+            response.headers[COPY_HEADER] = copy.header()
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         is_docs = path.startswith(("/api/docs", "/api/redoc"))

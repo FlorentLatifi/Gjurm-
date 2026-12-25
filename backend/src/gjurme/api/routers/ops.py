@@ -212,7 +212,7 @@ class Reason(BaseModel):
 
 def _invalidate(request: Request) -> None:
     request.app.state.cache.clear()
-    request.app.state.front_cache.clear()
+    request.app.state.front_page.clear()
 
 
 @admin_router.get("/runs", summary="Recent pipeline runs")

@@ -163,6 +163,8 @@ Settings are `STORY_SIMILARITY_THRESHOLD` / `STORY_MEMBER_SIMILARITY_THRESHOLD` 
 
 `tests/integration/test_reader_budget.py` ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) plays days of requests on a simulated clock against the real account in PostgreSQL (`budget_simulation.py`): floods from one and from many addresses, on one and on many instances, and one request every few minutes. It checks what Neon would bill per month, that the front page is never refused, that one address leaves the others at least 95 % of their pages, and that an ordinary day is not limited. Over HTTP it calls every public route with an empty budget and expects no statement to reach the database.
 
+`tests/integration/test_front_page.py` ([ADR-044](DECISIONS.md#adr-044-make-the-front-page-once-per-run-while-the-database-is-awake)) runs the site as Vercel does (`front_page_site.py`): function instances that come and go, the CDN's lifetimes, Vercel's own cache client against a small local server, pipeline runs and a database that falls asleep, on one simulated clock. Visits long after a run must not wake the database, the shared answers must equal the computed ones, and the site must work when the shared cache is missing, slow, broken or full of nonsense. It needs the extra: `uv sync --extra vercel` (CI has it; without it the file is skipped).
+
 ## Performance
 
 **Question:** does the analytics API stay fast after a year of data at the upper design volume (1,000 articles/day)?

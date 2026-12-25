@@ -360,7 +360,7 @@ The goal was 80 %. Comparing 120 near stories instead of 60, set after the check
 - **Minutes awake are booked as the time a query puts off the database's sleep.** When they are used up, nothing is asked, since asking wakes it. During each pipeline run and 2 minutes after it, every page opens.
 - **The front page has a reserve** (a fifth of the savings), a cache and two computation slots of its own, and is computed once per run.
 - **Fairness.** Once half of the savings are gone, one address gets a quarter of a day's allowance (429).
-- **A new instance** reads the state from a header on the CDN's copy of `/api/v1/status`: asking the database would wake it.
+- **A new instance** reads the state from a header on the CDN's copy of `/api/v1/status` (since ADR-044 also from the front page's shared copies): asking the database would wake it.
 - **A refused page** gets a copy up to 30 minutes past its time if the instance has one, else 503 `over_budget` with `Retry-After` and a notice that links to the front page.
 - **If the account cannot be read, readers get their pages.** Only the serverless defaults switch the budget on; a server with its own database has none.
 
@@ -376,9 +376,36 @@ The goal was 80 %. Comparing 120 near stories instead of 60, set after the check
 The pipeline needs another 56 CU-hours in this model. Over HTTP, with the budget nearly used up: a flood from one address left the front page and another reader's story pages at 100 %; one from thousands of addresses left the front page at 100 % and the story pages at 6 %.
 **Alternatives.** *Only fixed parameter values*: story, article and name numbers and searches remain. *Stricter limits per visitor*: many addresses together have none, and an instance forgets them. *Redis, or Vercel's Edge Config*: one more account and service for one row. *Static copies of all pages*: would take readers off the database altogether; a larger change, worth it when the budget is often used up. *Paying for Neon*: against $0, and a flood would then cost money.
 **Consequences.**
-- Ordinary growth meets the limit too: of the pages that no cache holds, spread over the day, some are refused between two runs (3 % at 70 a day, 11 % at 80, 30 % at 120). By the same model about 110 a day would just have fitted into the month without a budget; more would have stopped the site. Refreshing the front page takes a third of the readers' minutes; doing it while the run still keeps the database awake is the next saving.
+- Ordinary growth meets the limit too: of the pages that no cache holds, spread over the day, some are refused between two runs (3 % at 70 a day, 11 % at 80, 30 % at 120). By the same model about 110 a day would just have fitted into the month without a budget; more would have stopped the site. Refreshing the front page took a third of the readers' minutes; since ADR-044 it takes none.
 - A flood from many addresses still closes the rarely opened pages between runs. It no longer closes the site.
 - Vercel's own monthly limits (requests, CPU time) are not covered: refused requests count there too. Only a rule in Vercel's firewall helps ([DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch)).
 - What was booked is an estimate from the rows received, 12 % above the bytes a proxy counted, without TLS. Compare it with *Neon usage*.
 - The budget's level is public (`X-Reader-Budget` on the status).
 - If the API gets a database role of its own, the role must be able to write this row.
+
+## ADR-044: Make the front page once per run, while the database is awake
+**Context.** The readers' budget (ADR-043) is spent in minutes awake, and the front page took the largest part of it. The CDN's copies expire 2 minutes after a run ends, together. Whoever opens the site next has them made anew, and on a quiet site that is minutes later, when the database is asleep again. Playing five days of random visits (17 hours a day, three CDN regions, a function that forgets everything after 12 idle minutes) through the real app: about 500 wake-ups a month, 13 to 16 CU-hours of the readers' 34, to make answers that had not changed since the run.
+**Decision.** The pipeline asks for the front page as it ends, and every instance finds what was made then.
+- **`gjurme refresh-front-page`**, the last line of the workflow's run, asks the public site for its six answers. The parameter `run` gives each request an address the CDN has no copy of; the API ignores it. There is no privileged endpoint and no new secret: anyone may ask the same and gets the same copies. The answers' header `X-Front-Page` (`made=…; from=database|memory|shared`) shows whether they were made after the run. If not, it asks again a minute later, at most three times, while the database is still awake. It never fails the run.
+- **An instance's copy is good until the next run starts** (`edge_cache.copy_ttl`), no longer until the CDN asks again after it. From then on, for the few minutes in which the run may end, a copy lasts a minute.
+- **The copies are in Vercel's Runtime Cache** (`api/front_page.py`), which all instances in the region share. One instance's memory is not enough: at 20 to 100 visits a day many meet a new instance, and the saving would shrink to a half or two thirds. It is included in the free plan ([Vercel: Runtime Cache](https://vercel.com/docs/runtime-cache)).
+- **It is a help, never a need.** It gets 0.7 seconds to answer, is left alone for a minute after a failure, and without it each instance makes its own copies as before. Its client is the extra `vercel`, installed only for the function; its usage reports to Vercel are switched off (`VERCEL_TELEMETRY_DISABLED`).
+- **Only the front page's public answers are shared**, under the deployment's commit (another version may shape them differently). Taking an article down through the admin API deletes them. A shared copy also carries the budget's level, so a new instance need not ask the database for it.
+
+**Measured.** A simulated month with the real account and 200 front page visits a day (a second draw of visitors gave 100 % and 85 % for the first two loads; the attacks: 5 to 20 days, scaled to a month):
+
+| | before | after |
+|---|---|---|
+| Front page: wake-ups, compute a month | ≈ 500, 13–16 CU-hours | 0, 0.3 CU-hours |
+| 80 pages a day that no cache holds: opened | 79 % | 100 % |
+| 120 a day | 62 % | 86 % |
+| 200 a day | 50 % | 63 % |
+| Attacks of ADR-043: most data, readers' compute | 2.5 GB, 34 CU-hours | 2.5 GB, 34 CU-hours |
+| Runtime Cache: reads, writes a month | – | ≈ 10,000 of 1 million, 8,600 of 200,000 |
+
+The shared answers are byte for byte the computed ones, headers included.
+**Alternatives.** *The CDN alone*: its copies are per region, so a request from GitHub's machine fills the wrong one. *Keeping an instance warm*: a request every 10 minutes all day, and still lost when Vercel replaces it. *A file in the repository or a bucket*: commits or a secret, for the same effect. *Copies in the database*: reading them wakes it.
+**Consequences.**
+- The function starts once more per run: ≈ 1.2 s of CPU, half an hour of the 4 free hours a month.
+- A run outside the rhythm (by hand, 10 minutes after another) does not renew the front page at once; its news appears after the next one, as before.
+- If the refresh stops working nothing breaks: the site falls back to the numbers on the left. The workflow then carries a warning.

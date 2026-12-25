@@ -214,6 +214,7 @@ def readers(page_views_a_day: float, seed: int = 2, instances: int = 1) -> Itera
         yield Request(at, f"reader {rng.randrange(1000)}", 17, instance=rng.randrange(instances))
 
 
-def front_page(after: float = 120) -> Iterator[Request]:
-    """The CDN renews its copy two minutes after each run: somebody always opens the site."""
+def front_page(after: float = 3) -> Iterator[Request]:
+    """The pipeline asks for it as each run ends (gjurme refresh-front-page); every reader gets
+    a copy of that (test_front_page.py)."""
     return every(RUN_EVERY, "front", start=RUN_LENGTH + after, kb=64, front_page=True)
