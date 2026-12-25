@@ -136,7 +136,8 @@ backend/src/gjurme/
   analytics/queries.py every analytical query (parameterized SQL)
   analytics/stories.py story feed, story detail, blindspots, source profiles
   stories/             similarity (tokens, TF-IDF, name guards), clustering stage, review report,
-                       evaluation on labelled live news (export, scores)
+                       evaluation on labelled live news (export, scores), front page order,
+                       related stories
   quality/checks.py    16 data-quality checks
   alerts/engine.py     alert rules, dedup, webhook delivery
   pipeline/            runner, advisory locking, scheduler loop, retention
@@ -170,7 +171,7 @@ Every public answer carries a weak `ETag` (a hash of its body). A browser that s
 |---|---|---|
 | GET | `/stories` | Stories that started in the range, with coverage by perspective, factuality, ownership and region, tone, first reporter (null when an estimated time within 30 minutes of the earliest report leaves it open), outlets and blindspots. `topic`, `country` (an outlet from there covered it), `q`, `min_sources`, `sort=top\|latest` (`top`: outlets, halved for every third of the range since the story's latest report; without `topic` or `q`, and up to 7 days, one event may not fill it, ADR-041), `page`, `page_size` (≤ 50) |
 | GET | `/stories/blindspots` | Stories one side (`kind=perspective`) or one country's outlets (`kind=region`) barely covered; the rule is in `method`, the outlets followed on each side in `followed`. Each blindspot says how many outlets it rests on (at least `min_followed`) |
-| GET | `/stories/{id}` | One story: every outlet's headline (linked to the original) with the outlet's ratings, first report, entities, topics, related stories |
+| GET | `/stories/{id}` | One story: every outlet's headline (linked to the original) with the outlet's ratings, first report, entities, topics, up to 6 related stories (about the same thing by the words of their headlines and opening lines, ADR-042; often none) |
 | GET | `/sources/{slug}` | One outlet: ratings and their basis, ownership, stories covered, first reports, exclusives, overlapping outlets, topic and name focus, recent stories |
 | GET | `/analytics/overview` | Headline numbers: articles, unique stories, today vs yesterday, sources, enrichment share, sentiment mix, top topic, top entity |
 | GET | `/analytics/volume` | Daily counts with 7-day moving average; `group_by=source\|topic` |

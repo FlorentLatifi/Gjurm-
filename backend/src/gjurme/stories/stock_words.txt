@@ -1,0 +1,59 @@
+# The words news is written with, whatever it is about (ADR-042). In stories/related.py they weigh
+# half and never link two stories by themselves: they say what kind of news a story is, not which.
+# One form of each is enough: words are compared as stems (stories/similarity.py). Names, places,
+# parties and subjects (energji, zgjedhje, pension) do not belong here.
+
+# Crime and courts
+arrestohet policia policor dyshuar dyshohet dyshimtë sekuestrohet kapet kapen bastisje lokacione
+vjedhje vidhet vjedhin grabitje hajnat armë plagosje vrasje vritet vrasës vrau sulm
+sulmohet sulmuan sulmon dhunë krim aktakuzë akuzë akuzohet akuzuar gjykata gjykim gjyqësor
+dënohet dënim burg burgim paraburgim prokuroria hetim heton hetimore rasti detaje incident
+operacion kontrabandë mashtrim prangoset ndalohet ndaluar avokat penale procedurë autorët viktima
+pafajësi kërcënim urdhër fshehur goditje goditet dëshmon juridike
+
+# Accidents, people, homes
+aksident përplaset veturë makinë trafik humb humbur jetë vdes vdekje vdekur lëndohet lënduar vjeçar
+riu person gjendet zhdukur zjarr familje fëmijë gruaja grua burrë vajzë djali njerëz njeri
+moshuar moshë banesë banorë shtëpi pacientë tragjedi ngjarje rrezik frikë
+
+# Meetings, offices, institutions
+takon takim takohet pret pritje viziton vizitë diskutojnë flasin flet bisedë bashkëpunim marrëdhënie
+partneritet mbështetje fokus ambasador zyrtar zyra përfaqësues ministër president kryeministër
+kryetar drejtor drejtuar shef krerët krerëve sekretar anëtar profesor punonjës deputet qeveri kuvend
+parlament komision këshill seancë mbledhje mblidhet konferencë ceremoni tryezë debat debate parti
+partia opozita pozita pushtet politikë shtet shteti kombëtar ndërkombëtar qytetarët popull shoqëri
+institucione administratë komuna organ grup lëvizje sektor sistem kandidat
+
+# Saying and doing
+kritikon akuzon reagon reagim reaguar kërkon kërkesë kërkuar kërkoj paralajmëron konfirmon njofton
+njoftim deklaron kundërshton vlerëson përgjigjet tregon tregojë rrëfen zbulon zbuluar
+zbulohet uron shpreh premton pranon mohon publikon raporton intervistë mesazh thirrje apel propozon
+thekson shpjegon analizë informon shqetësim vëmendje nënshkruan shqyrton shpall dërgon merr marrë
+mori bën dhënë vjen shkon kalon kaluar kthehet rikthehet largohet largim mbetet mbeti ngrit
+paraqet përmbledh përdor përfshin përballet realizon planifikon parasheh synon arrin
+sfidon vendos ndodh ndryshon mbajt mbahet mban përjeton siguron përgatit bie ulet dal del hyn heq
+tërheq shmang trajton lejon ndihmon kryeson forcim veprim funksionon
+
+# Sport and shows
+ndeshje gol fitore fiton humbje lojtar trajner klub transferim ylli futboll merkato ekip skuadra
+finale kupa kampionat formacionet rekord transmeton
+
+# Time, numbers, size
+vite vitesh vjetor ditësh javë fundjavë muaj ora kohë moment periudhë sonte mbrëmje mëngjes
+hënën martën mërkurën enjten premten shtunën dielën janar shkurt mars prill maj qershor korrik gusht
+shtator tetor nëntor dhjetor sotme ardhme ardhshme fundit tre tri katër pesë gjashtë shtatë tetë
+nëntë gjysma dhjetëra qindra numër paktën plot medha
+
+# The rest
+ish vend vendor vendeve punë punime rritje rrit rritet ulje çmim fund fundvit nis nisur fillon
+fillim reja madh parë titull shkak pasoja masa vendim projekt plan strategji ligj marrëveshje
+rrugë ndihmë shërbim siguri zhvillim ekonomi financiare biznes media rrjete sociale zonë botë
+shënon shënuar festë nder nderon mbyll mbyllje hap hapet hapur hapësirë sjell përfundon vazhdon
+vazhdim miraton miratim voton problem çështje situatë gjendje proces kontroll rregulla rol pjesë
+qendër detyrë dokument objekt pajisje platformë kushte mungesë nevojë mënyrë studim shpenzime
+llogari pasuri shenjë pikëpyetje zgjidhje kompani historik njohur mirë keq lartë lehtë thellë
+ashpër veçantë gati afër huaj lirë aktiv sërish përmes lidhur rend emër pse çka
+ditur gjë kuadër tensione kryeqytet udhëtim udhëheq zgjeron zgjat ndarje dorë lidhjen
+gjitha mundësi cilat cilin plotë qendra ngritën mbajtën gjenerale trajtim emrin përbashkët përparim
+priten pritet pasi organet dita punëve dëshira kujdes kategori garanton dytë prekur konsideron
+zëvendëson dështim numrin lista mediat identifikon evidenton theksi

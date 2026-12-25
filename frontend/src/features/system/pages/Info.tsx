@@ -110,6 +110,11 @@ function AboutEn({ topics, status }: AboutProps) {
           page while two stories like it stand above it. The likeness is judged by their words and
           can be wrong. No story is removed, and “Latest”, topics and searches are never
           reordered.</li>
+        <li><strong>Related stories</strong> under a story are up to six from the three days before
+          and after, matched by the words of their headlines and opening lines. Rare words weigh
+          more than the usual words of news, and sharing only a person’s name is not enough. In a
+          check of 70 real stories, 53 of the 64 suggestions were related. When nothing is close
+          enough, none is shown.</li>
         <li><strong>Blindspot</strong>: at least 3 rated outlets covered a story, 60% or more of them
           from one side and at most 15% from the other — or the story is about a country (named in
           at least half of its analysed articles) whose own outlets did not report it. Both need at

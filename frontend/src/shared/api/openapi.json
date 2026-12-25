@@ -5966,7 +5966,7 @@
             },
             "type": "array",
             "title": "Related",
-            "description": "Stories within 3 days sharing 2+ names"
+            "description": "Up to 6 stories within 3 days about the same thing, compared by the words of their headlines and opening lines, the closest first; empty when none is close enough"
           },
           "topic_name_sq": {
             "anyOf": [

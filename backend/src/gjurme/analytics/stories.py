@@ -38,6 +38,8 @@ from gjurme.analytics.queries import (
 )
 from gjurme.ingestion.normalize import normalize_key
 from gjurme.sources.ratings import bias_group
+from gjurme.stories.related import Story, profile, related, telling_words
+from gjurme.stories.similarity import name_stems
 from gjurme.stories.spread import POOL, spread
 
 BLINDSPOT_MIN_RATED = 3
@@ -73,6 +75,10 @@ STORY_SORTS = {
 # One event may not fill the front page (stories/spread.py, ADR-041). Measured on the feed's three
 # days; a longer range answers "what was covered most", where a big event's place is the answer.
 SPREAD_MAX_DAYS = 7
+
+# How many near stories a story page compares, those that share the most telling words. On 471
+# real stories 60 lost 2 of 499 suggestions, 90 and more none (2026-12-24, ADR-042).
+RELATED_POOL = 120
 
 BLINDSPOT_METHOD = (
     f"Perspective blindspot: at least {BLINDSPOT_MIN_RATED} rated outlets covered the story, "
@@ -151,8 +157,8 @@ _HEADS_SQL = """
 # The keyword rules store a placeholder, not a summary (enrichment/providers.py).
 _NO_SUMMARY = "[headline"
 
-# What ``spread`` compares: headlines and the first words of the excerpts (internal: they never
-# leave the server). It reads 40 words, which 400 characters hold.
+# What ``spread`` and ``related`` compare: headlines and the first words of the excerpts (internal:
+# they never leave the server). They read 40 words, which 400 characters hold.
 _REPORTS_SQL = """
     SELECT a.story_id, a.title, left(a.excerpt, 400) AS opening
     FROM core.articles a WHERE a.story_id = ANY(:ids) AND NOT a.is_hidden
@@ -493,16 +499,7 @@ def story_detail(session: Session, story_id: int) -> dict[str, Any] | None:
     ).scalar()
     if target is not None:  # rows that pointed at a merged story are re-pointed: one hop
         story_id = target
-    agg_rows = _rows(
-        session,
-        """
-        SELECT a.story_id, count(DISTINCT a.source_id) AS source_count,
-               count(*)::int AS article_count,
-               min(a.published_at) AS first_at, max(a.published_at) AS last_at
-        FROM core.articles a WHERE a.story_id = :id AND NOT a.is_hidden GROUP BY 1
-        """,
-        {"id": story_id},
-    )
+    agg_rows = _rows(session, _AGGS_SQL, {"ids": [story_id]})
     if not agg_rows:
         return None
     story = _summaries(session, agg_rows)[0]
@@ -557,39 +554,84 @@ def story_detail(session: Session, story_id: int) -> dict[str, Any] | None:
     return story
 
 
-def _related(session: Session, story_id: int, limit: int = 6) -> list[dict[str, Any]]:
-    """Other stories within three days that share at least two named entities."""
-    aggs = _rows(
+# Stories that may be related: near in time, with a telling word of this story's headlines in a
+# headline of theirs. A stem is the start of a folded word, so a word is looked up by its start;
+# that lets a few others in ("ram" finds Ramadan) and leaves none out. ``related`` decides.
+# ``heads`` repeats the condition loosely, in the form the trigram index of the headlines answers:
+# without it every headline of eleven days is read for every story page.
+_NEAR_SQL = """
+    WITH heads AS MATERIALIZED (
+      SELECT a.story_id, ' ' || a.title_normalized AS words FROM core.articles a
+      WHERE a.title_normalized LIKE ANY(CAST(:patterns AS text[]))
+        AND a.published_date BETWEEN CAST(:day AS date) - 4 AND CAST(:day AS date) + 6
+        AND NOT a.is_hidden AND a.story_id <> :id),
+    hits AS (
+      SELECT DISTINCT h.story_id, w.stem, w.weight FROM heads h
+      JOIN unnest(CAST(:stems AS text[]), CAST(:weights AS float8[])) AS w(stem, weight)
+        ON strpos(h.words, ' ' || w.stem) > 0)
+    SELECT h.story_id FROM hits h JOIN core.stories st ON st.id = h.story_id
+    WHERE st.first_published_at BETWEEN CAST(:at AS timestamptz) - interval '3 days'
+                                    AND CAST(:at AS timestamptz) + interval '3 days'
+    GROUP BY 1 ORDER BY sum(h.weight) DESC, h.story_id DESC LIMIT :limit
+"""
+_AGGS_SQL = """
+    SELECT a.story_id, count(DISTINCT a.source_id) AS source_count,
+           count(*)::int AS article_count,
+           min(a.published_at) AS first_at, max(a.published_at) AS last_at
+    FROM core.articles a WHERE a.story_id = ANY(:ids) AND NOT a.is_hidden GROUP BY 1
+"""
+
+
+def _told(session: Session, ids: list[int]) -> dict[int, Story]:
+    """The stories ``ids`` as their reports tell them, for ``gjurme.stories.related``."""
+    reports: dict[int, list[tuple[str, str | None]]] = {i: [] for i in ids}
+    for r in _rows(session, _REPORTS_SQL, {"ids": ids}):
+        reports[r["story_id"]].append((r["title"], r["opening"]))
+    people = _rows(
         session,
         """
-        WITH mine AS (
-          SELECT DISTINCT ae.entity_id FROM core.articles a
-          JOIN core.article_entities ae ON ae.article_id = a.id
-          WHERE a.story_id = :id AND NOT a.is_hidden),
-        me AS (SELECT first_published_at AS at, published_date AS d
-               FROM core.stories WHERE id = :id),
-        shared AS (
-          SELECT a.story_id, count(DISTINCT ae.entity_id) AS shared
-          FROM core.article_entities ae JOIN mine USING (entity_id)
-          JOIN core.articles a ON a.id = ae.article_id
-          JOIN core.stories st ON st.id = a.story_id, me
-          WHERE a.story_id <> :id AND NOT a.is_hidden
-            -- mentions in the days such stories can span: uses (published_date, entity_id)
-            -- instead of every mention of a name in the archive
-            AND ae.published_date BETWEEN me.d - 4 AND me.d + 6
-            AND st.first_published_at
-                BETWEEN me.at - interval '3 days' AND me.at + interval '3 days'
-          GROUP BY 1 HAVING count(DISTINCT ae.entity_id) >= 2
-          ORDER BY shared DESC, a.story_id DESC LIMIT :limit)
-        SELECT sh.story_id, count(DISTINCT a.source_id) AS source_count,
-               count(*)::int AS article_count,
-               min(a.published_at) AS first_at, max(a.published_at) AS last_at, sh.shared
-        FROM shared sh JOIN core.articles a ON a.story_id = sh.story_id AND NOT a.is_hidden
-        GROUP BY sh.story_id, sh.shared ORDER BY sh.shared DESC, sh.story_id DESC
+        SELECT a.story_id, array_agg(DISTINCT e.name) AS names
+        FROM core.articles a JOIN core.article_entities ae ON ae.article_id = a.id
+        JOIN core.entities e ON e.id = ae.entity_id AND e.type = 'person'
+        WHERE a.story_id = ANY(:ids) AND NOT a.is_hidden GROUP BY 1
         """,
-        {"id": story_id, "limit": limit},
+        {"ids": ids},
     )
-    return _summaries(session, aggs)
+    named = {p["story_id"]: name_stems(p["names"]) for p in people}
+    return {i: Story(reports[i], named.get(i, frozenset())) for i in ids}
+
+
+def _related(session: Session, story_id: int) -> list[dict[str, Any]]:
+    """Other stories within three days about the same thing, the closest first
+    (``gjurme.stories.related``)."""
+    story = _told(session, [story_id])[story_id]
+    words = telling_words(profile(story))
+    if not words:
+        return []
+    when = _rows(
+        session,
+        "SELECT first_published_at AS at, published_date AS day FROM core.stories WHERE id = :id",
+        {"id": story_id},
+    )[0]
+    near = _rows(
+        session,
+        _NEAR_SQL,
+        {
+            "id": story_id,
+            **when,
+            "patterns": [f"%{w}%" for w in words],  # stems hold letters and digits only
+            "stems": list(words),
+            "weights": list(words.values()),
+            "limit": RELATED_POOL,
+        },
+    )
+    ids = [r["story_id"] for r in near]
+    told = _told(session, ids) if ids else {}
+    found = [ids[i] for i in related(story, [told[i] for i in ids])]
+    if not found:
+        return []
+    aggs = {a["story_id"]: a for a in _rows(session, _AGGS_SQL, {"ids": found})}
+    return _summaries(session, [aggs[i] for i in found if i in aggs])
 
 
 def source_profile(session: Session, slug: str, rng: Range) -> dict[str, Any] | None:

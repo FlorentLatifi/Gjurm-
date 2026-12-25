@@ -153,6 +153,12 @@ Settings are `STORY_SIMILARITY_THRESHOLD` / `STORY_MEMBER_SIMILARITY_THRESHOLD` 
 
 `backend/tests/fixtures/front/` holds five real front pages: the 60 best-ranked stories of a moment, each with its outlets' count, its reports (headline and the excerpt's content words, never its text) and the `events` it belongs to, labelled by hand (`maybe` where it could be argued either way). `tests/unit/test_spread.py` checks on them that one event no longer fills the top 20, that only stories of that event leave it, that the lead stays, that no story is lost and that the top 20 of ordinary days does not change ([ADR-041](DECISIONS.md#adr-041-one-event-may-not-fill-the-front-page)). When a new flood comes, add its page before touching a limit in `stories/spread.py`.
 
+## Related stories against judged suggestions
+
+`backend/tests/fixtures/related/` holds 70 real stories of 7–24 December 2026 with every story that the old rule or the new one offered for them: headlines, the excerpt's content words (never its text), the names of the people in them, and which offers are `related` (the same event, affair, case or dispute, or its direct sequel). They were judged before it was known which rule had offered them. `tests/unit/test_related.py` holds the result: at least 80 % related, and exactly 53 of 64 with today's rule ([ADR-042](DECISIONS.md#adr-042-related-stories-share-telling-words-not-names)).
+
+**Changing the rule.** The fixture knows only the stories offered so far, so a looser rule looks better on it than it is. Choose the change on other stories, let old and new offer for stories not used yet, mix the offers, judge them, and only then count. Add those stories as a new file.
+
 ## Performance
 
 **Question:** does the analytics API stay fast after a year of data at the upper design volume (1,000 articles/day)?
