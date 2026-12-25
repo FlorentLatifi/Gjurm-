@@ -5,7 +5,7 @@ description = "GJURMË — AI-powered Albanian & Balkan news intelligence: RSS i
 requires-python = ">=3.11.5"
 license = { text = "MIT" }
 dependencies = [
-    "fastapi>=0.141,<0.166",
+    "fastapi>=0.141,<0.169",
     "uvicorn[standard]>=0.53,<0.56",
     "sqlalchemy>=2.0.54,<2.2",
     "alembic>=1.20,<1.21",
@@ -16,7 +16,7 @@ dependencies = [
     "httpx>=0.28,<0.30",
     "beautifulsoup4>=4.15,<4.16",
     "typer>=0.27,<0.30",
-    "prometheus-client>=0.26,<0.27",
+    "prometheus-client>=0.26,<0.28",
     "anthropic>=1.8,<3",
     "pyyaml>=6.0,<7",
     "tzdata>=2026.1",
