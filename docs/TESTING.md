@@ -159,6 +159,10 @@ Settings are `STORY_SIMILARITY_THRESHOLD` / `STORY_MEMBER_SIMILARITY_THRESHOLD` 
 
 **Changing the rule.** The fixture knows only the stories offered so far, so a looser rule looks better on it than it is. Choose the change on other stories, let old and new offer for stories not used yet, mix the offers, judge them, and only then count. Add those stories as a new file.
 
+## The readers' budget
+
+`tests/integration/test_reader_budget.py` ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) plays days of requests on a simulated clock against the real account in PostgreSQL (`budget_simulation.py`): floods from one and from many addresses, on one and on many instances, and one request every few minutes. It checks what Neon would bill per month, that the front page is never refused, that one address leaves the others at least 95 % of their pages, and that an ordinary day is not limited. Over HTTP it calls every public route with an empty budget and expects no statement to reach the database.
+
 ## Performance
 
 **Question:** does the analytics API stay fast after a year of data at the upper design volume (1,000 articles/day)?
