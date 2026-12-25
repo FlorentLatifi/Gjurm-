@@ -219,7 +219,7 @@ Outside `/api/v1` and the OpenAPI schema: `GET /api/share/stories/{id}` returns 
 
 1. Caddy: TLS, HSTS, strict CSP for the SPA, link-preview crawlers on `/stories/{id}` routed to the share page, static files with immutable caching for hashed assets (a missing chunk is a `404` with `no-store`, never the app shell) and `no-cache` revalidation for the HTML of every route and the other unhashed files, reverse proxy with `X-Forwarded-For`.
 2. Middleware: request id → rate limit (per client IP; token buckets `default` / `search` / `admin`) → security headers → timing metrics.
-3. Router: validated query params → cache lookup (key = path + normalized query) → on free hosting the readers' budget ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) → one `analytics/queries.py` function → typed response.
+3. Router: validated query params → cache lookup (key = path + normalized query) → on free hosting the front page's copies, made once per run and shared by all instances ([ADR-044](DECISIONS.md#adr-044-make-the-front-page-once-per-run-while-the-database-is-awake)), and the readers' budget ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) → one `analytics/queries.py` function → typed response.
 4. Exceptions become the error envelope; 5xx never leak internals and are logged with the request id.
 
 ## Deployment

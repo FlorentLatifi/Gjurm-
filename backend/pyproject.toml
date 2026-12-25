@@ -27,6 +27,8 @@ dependencies = [
 # the API, the pipeline, the Docker images or the Vercel function (uv sync/export --no-dev
 # installs no extras).
 mcp = ["mcp>=2.3,<3"]
+# Vercel's shared cache (api/front_page.py): installed by deploy/scripts/vercel-install.sh only.
+vercel = ["vercel-cache>=0.9.1,<0.10"]
 
 [project.scripts]
 gjurme = "gjurme.cli:app"

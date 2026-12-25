@@ -19,8 +19,9 @@ which refill evenly through the day and can be saved up for a few days.
 * **The front page** keeps a reserve that other pages cannot use up.
 * **One visitor's share** applies once half of the savings are gone: whoever took the most waits
   first. Kept in memory only, per instance, like the rate limits.
-* **A new instance** knows nothing, and asking the account wakes the database. It reads the state
-  from the CDN's copy of ``/api/v1/status`` instead (``STATE_HEADER``).
+* **A new instance** knows nothing, and asking the account wakes the database. It takes the state
+  from the front page's shared copy (api/front_page.py) or from the CDN's copy of
+  ``/api/v1/status`` instead (``STATE_HEADER``).
 
 A broken account must not take the site down: when it cannot be read or written, readers get
 their pages.
@@ -45,7 +46,15 @@ from urllib.parse import urlsplit
 from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
-from gjurme.api.edge_cache import FALLBACK_SECONDS, MARGIN, RunClock, edge_ttl, run_clock
+from gjurme.api.edge_cache import (
+    FALLBACK_SECONDS,
+    MARGIN,
+    START_LAG,
+    RunClock,
+    copy_ttl,
+    edge_ttl,
+    run_clock,
+)
 from gjurme.config import Settings
 
 log = logging.getLogger(__name__)
@@ -59,8 +68,7 @@ SLEEP_SECONDS = 300.0  # Neon suspends after 5 minutes without a query (fixed on
 TAIL_SECONDS = SLEEP_SECONDS + 5  # a page's requests come within seconds of the first
 SHORTEST_WAIT = 120
 LONGEST_WAIT = 3600
-# a run starts a little after the clock's minute, and its last writes keep the database awake
-RUN_LEAD = timedelta(minutes=1)
+RUN_LEAD = START_LAG
 RUN_TAIL = MARGIN  # when the CDN renews the front page: until then one more page costs nothing
 LEAST_SHARE = 0.1  # of the plan's day awake, for readers however long the pipeline takes
 
@@ -231,10 +239,17 @@ class ReaderBudget:
         self._visitors: OrderedDict[str, _Visitor] = OrderedDict()
 
     # -- before ----------------------------------------------------------------------------
-    def learn(self) -> None:
-        """A new instance reads the state from the CDN. Not for a request of the status itself,
-        and not while a computation slot is held: the CDN may ask this very instance for it."""
+    def learn(self, state: str | None = None) -> None:
+        """A new instance takes the ``state`` that came with a shared copy, or reads the CDN's.
+        The latter not for a request of the status itself, and not while a computation slot is
+        held: the CDN may ask this very instance for it."""
         if self._learned:
+            return
+        if state is not None:
+            known = _decode(state)
+            with self._lock:
+                self._state = self._state or known
+            self._learned = self._state is not None
             return
         with self._learning:  # whoever comes while the first one asks waits for the answer
             if self._learned:
@@ -375,11 +390,18 @@ class ReaderBudget:
     def edge_ttl(self) -> int:
         """Seconds the CDN may keep an answer, from the runs the last sync saw: asking for them
         would wake the database for an answer that came from memory."""
+        return self._ttl(edge_ttl)
+
+    def copy_ttl(self) -> int:
+        """Seconds the function may keep its own copy of the front page."""
+        return self._ttl(copy_ttl)
+
+    def _ttl(self, rule: Callable[[datetime, RunClock | None, timedelta, int], int]) -> int:
         s = self._state
         if s is None:
             return min(self._cdn_cap, FALLBACK_SECONDS)
         now = datetime.fromtimestamp(self._now(), UTC)
-        return edge_ttl(now, s.clock, self.interval, self._cdn_cap)
+        return rule(now, s.clock, self.interval, self._cdn_cap)
 
     def header(self) -> str | None:
         """The state for ``STATE_HEADER``: when, bytes left, seconds awake left and a day's

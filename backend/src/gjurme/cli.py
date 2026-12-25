@@ -709,6 +709,24 @@ def neon_usage() -> None:
         raise typer.Exit(1)
 
 
+@app.command("refresh-front-page")
+def refresh_front_page() -> None:
+    """Ask the live site (PUBLIC_BASE_URL) for the front page's answers right after a run, while
+    the database is awake, so that readers' first visits need not wake it. For free hosting; run
+    it as the pipeline ends. Never fails: at worst the front page is made when a reader asks."""
+    settings = _settings(validate=False)
+    from gjurme.pipeline.front_page import last_finished, refresh
+
+    if not settings.public_base_url.startswith("https://"):
+        typer.echo("front page: no public site to refresh (PUBLIC_BASE_URL)")
+        return
+    with _session_factory()() as s:
+        finished = last_finished(s)
+    problem = refresh(settings.public_base_url, finished, say=typer.echo) if finished else None
+    if problem and os.environ.get("GITHUB_ACTIONS"):
+        typer.echo(f"::warning title=Front page::{_annotation(problem)}")
+
+
 @app.command("entities-cleanup")
 def entities_cleanup(
     apply: Annotated[bool, typer.Option(help="Make the changes (default: report only)")] = False,

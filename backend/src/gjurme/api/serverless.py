@@ -46,6 +46,8 @@ def serverless_defaults(env: Mapping[str, str]) -> dict[str, str]:
         # get 2.7 of its 5 GB, and of 95 CU-hours what the pipeline does not need.
         "READER_TRANSFER_MB_PER_DAY": "80",
         "PLAN_AWAKE_MINUTES_PER_DAY": "720",
+        # The cache client would report its use to Vercel from every reader's request.
+        "VERCEL_TELEMETRY_DISABLED": "1",
         # Without a token of its own the admin API stays closed: nobody knows this one.
         "ADMIN_API_TOKEN": secrets.token_urlsafe(48),
     }

@@ -276,6 +276,8 @@ jobs:
           else
             uv run gjurme scheduler --once
           fi
+          # While the run has left the database awake: a reader's visit would wake it (ADR-044).
+          uv run gjurme refresh-front-page || echo "::warning::The front page was not renewed"
       - name: Keep them for the next run
         if: >-
           !cancelled() && steps.clock.outputs.skip != 'true' &&
