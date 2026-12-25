@@ -240,13 +240,9 @@ def list_topics(request: Request, db: DB, rng: DateRangeDep) -> Any:
     tags=["topics"],
     summary="The controlled topic vocabulary",
 )
-def taxonomy(db: DB) -> Any:
-    return [
-        dict(r._mapping)
-        for r in db.execute(
-            text("SELECT slug, name_en, name_sq, description FROM core.topics ORDER BY sort_order")
-        )
-    ]
+def taxonomy(request: Request, db: DB) -> Any:
+    rows = text("SELECT slug, name_en, name_sq, description FROM core.topics ORDER BY sort_order")
+    return cached(request, lambda: [dict(r._mapping) for r in db.execute(rows)])
 
 
 @router.get("/topics/{slug}", response_model=TopicDetail, responses=NOT_FOUND, tags=["topics"])
@@ -381,8 +377,8 @@ def list_articles(
 @router.get(
     "/articles/{article_id}", response_model=ArticleDetail, responses=NOT_FOUND, tags=["articles"]
 )
-def article_detail(db: DB, article_id: Annotated[int, Path(ge=1)]) -> Any:
-    result = q.article_detail(db, article_id)
+def article_detail(request: Request, db: DB, article_id: Annotated[int, Path(ge=1)]) -> Any:
+    result = cached(request, lambda: q.article_detail(db, article_id))
     if result is None:
         raise HTTPException(404, detail={"code": "not_found", "message": "unknown article"})
     return result

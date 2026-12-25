@@ -108,6 +108,9 @@ class _Flight:
     error: BaseException | None = None
 
 
+STALE_SECONDS = 1800
+
+
 class TTLCache:
     """In-process TTL cache with single-flight and a bound on concurrent computations.
 
@@ -130,19 +133,41 @@ class TTLCache:
         self._data: OrderedDict[str, tuple[float, Any]] = OrderedDict()
         self._flights: dict[str, _Flight] = {}
         self._lock = threading.Lock()
+        self.max_computations = max_computations
         self._slots = threading.BoundedSemaphore(max_computations)
         self._wait = wait_seconds
         self._flight_timeout = flight_timeout
         self.hits = 0
         self.misses = 0
 
-    def get_or_set(self, key: str, factory: Callable[[], Any], ttl: float | None = None) -> Any:
+    def get_or_set(
+        self,
+        key: str,
+        factory: Callable[[], Any],
+        ttl: float | Callable[[], float] | None = None,
+        *,
+        stale_on: tuple[type[BaseException], ...] = (),
+    ) -> Any:
         """Cached value for ``key``, computed by ``factory`` on a miss (kept ``ttl`` seconds,
-        default: the cache's TTL)."""
-        ttl = self.ttl if ttl is None else ttl
+        default: the cache's TTL; a function is asked after the computation). When the factory
+        raises one of ``stale_on``, a value that expired less than ``STALE_SECONDS`` ago is the
+        answer: longer, and an article taken down elsewhere would stay visible."""
+        try:
+            return self._get_or_set(key, factory, self.ttl if ttl is None else ttl)
+        except stale_on:
+            with self._lock:
+                old = self._data.get(key)
+            if old is None or old[0] + STALE_SECONDS < time.monotonic():
+                raise
+            return old[1]
+
+    def _get_or_set(
+        self, key: str, factory: Callable[[], Any], lifetime: float | Callable[[], float]
+    ) -> Any:
+        keeps = callable(lifetime) or lifetime > 0
         now = time.monotonic()
         with self._lock:
-            entry = self._data.get(key) if ttl > 0 else None
+            entry = self._data.get(key) if keeps else None
             if entry and entry[0] > now:
                 self._data.move_to_end(key)
                 self.hits += 1
@@ -169,9 +194,12 @@ class TTLCache:
             flight.error = exc
             raise
         finally:
+            ttl = 0.0
+            if flight.error is None and keeps:
+                ttl = lifetime() if callable(lifetime) else lifetime
             with self._lock:
                 self._flights.pop(key, None)
-                if flight.error is None and ttl > 0:
+                if ttl > 0:
                     self._data[key] = (time.monotonic() + ttl, flight.value)
                     self._data.move_to_end(key)
                     while len(self._data) > self.max_items:

@@ -21,10 +21,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_client import CollectorRegistry
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
 from gjurme import __version__
+from gjurme.api.budget import BudgetSpent, ReaderBudget, count_received, state_on_cdn
 from gjurme.api.edge_cache import EdgeClock, cdn_cache_control
 from gjurme.api.metrics import ApiMetrics, PipelineCollector
 from gjurme.api.routers.ops import admin_router, health_router
@@ -95,8 +97,14 @@ def create_app(
     app.state.cache = TTLCache(
         settings.api_cache_ttl_seconds, max_computations=settings.api_max_concurrent_computations
     )
+    app.state.front_cache = TTLCache(settings.api_cache_ttl_seconds, max_computations=2)
     app.state.limiter = RateLimiter()
     app.state.edge_clock = EdgeClock(session_factory)
+    app.state.budget = budget = ReaderBudget(
+        settings, session_factory, cdn_state=state_on_cdn(settings.public_base_url)
+    )
+    if budget.enabled:
+        count_received(session_factory.kw["bind"])
     registry = CollectorRegistry()
     registry.register(PipelineCollector(session_factory, settings.llm_daily_budget_usd))
     app.state.registry = registry
@@ -219,7 +227,10 @@ def create_app(
             # Browsers keep Cache-Control's short max-age; the CDN keeps the answer until just
             # after the next pipeline run and refreshes it in the background (RFC 9213,
             # api/edge_cache.py).
-            ttl = await run_in_threadpool(app.state.edge_clock.ttl, settings)
+            if budget.enabled:
+                ttl = budget.edge_ttl()
+            else:
+                ttl = await run_in_threadpool(app.state.edge_clock.ttl, settings)
             response.headers["CDN-Cache-Control"] = cdn_cache_control(ttl, settings)
         if (
             request.method == "GET"
@@ -286,6 +297,20 @@ def create_app(
             "overloaded",
             "Busy computing other responses — retry shortly.",
             headers={"Retry-After": "5"},
+        )
+
+    @app.exception_handler(PoolTimeout)
+    async def no_connection(request: Request, _exc: PoolTimeout) -> JSONResponse:
+        return await overloaded(request, Overloaded())
+
+    @app.exception_handler(BudgetSpent)
+    async def over_budget(_request: Request, exc: BudgetSpent) -> JSONResponse:
+        app.state.metrics.rate_limited.labels("budget").inc()
+        return _error(
+            exc.status,
+            "over_budget",
+            "Today's share of the free database is used up for pages that few people open.",
+            headers={"Retry-After": str(exc.retry_after)},
         )
 
     @app.exception_handler(OperationalError)

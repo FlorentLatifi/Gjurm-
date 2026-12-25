@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from gjurme.api.security import Overloaded, TTLCache
+from gjurme.api.security import STALE_SECONDS, Overloaded, TTLCache
 
 
 def test_hits_until_the_ttl_expires() -> None:
@@ -92,6 +92,45 @@ def test_errors_reach_every_waiting_request_and_are_not_cached() -> None:
     second.join()
     assert len(errors) == 2
     assert cache.get_or_set("k", lambda: "ok") == "ok"
+
+
+def test_an_expired_value_stands_in_for_a_named_error_but_not_for_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr("gjurme.api.security.time.monotonic", lambda: now[0])
+    cache = TTLCache(60)
+
+    def refused() -> str:
+        raise PermissionError
+
+    def ask(key: str = "k") -> object:
+        return cache.get_or_set(key, refused, stale_on=(PermissionError,))
+
+    cache.get_or_set("k", lambda: "v")
+    now[0] += 61
+    assert ask() == "v"
+    with pytest.raises(PermissionError):  # only what the caller names
+        cache.get_or_set("k", refused)
+    with pytest.raises(PermissionError):  # nothing to show
+        ask("other")
+    now[0] += STALE_SECONDS
+    with pytest.raises(PermissionError):  # too old: an article may have been taken down since
+        ask()
+
+
+def test_the_lifetime_can_be_decided_after_the_computation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr("gjurme.api.security.time.monotonic", lambda: now[0])
+    cache = TTLCache(60)
+    known: list[float] = []
+    assert cache.get_or_set("k", lambda: known.append(600) or "v", lambda: known[0]) == "v"
+    now[0] += 599
+    assert cache.get_or_set("k", lambda: "w", lambda: known[0]) == "v"
+    now[0] += 2
+    assert cache.get_or_set("k", lambda: "w", lambda: known[0]) == "w"
 
 
 def test_too_many_computations_at_once_overload() -> None:
