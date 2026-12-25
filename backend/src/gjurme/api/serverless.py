@@ -39,8 +39,13 @@ def serverless_defaults(env: Mapping[str, str]) -> dict[str, str]:
         "SCHEDULER_INTERVAL_MINUTES": "30",
         # One instance serves many requests; many instances share the database's connections.
         "DB_POOL_SIZE": "1",
-        "DB_MAX_OVERFLOW": "2",
+        # Two answers at once, and two more for the front page alone (api/deps.py).
+        "DB_MAX_OVERFLOW": "3",
         "API_MAX_CONCURRENT_COMPUTATIONS": "2",
+        # Neon's free month, so that nobody can use it up for everyone (api/budget.py): readers
+        # get 2.7 of its 5 GB, and of 95 CU-hours what the pipeline does not need.
+        "READER_TRANSFER_MB_PER_DAY": "80",
+        "PLAN_AWAKE_MINUTES_PER_DAY": "720",
         # Without a token of its own the admin API stays closed: nobody knows this one.
         "ADMIN_API_TOKEN": secrets.token_urlsafe(48),
     }

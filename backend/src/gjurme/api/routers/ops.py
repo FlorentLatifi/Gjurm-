@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from gjurme import __version__
 from gjurme.analytics import queries as q
-from gjurme.api.deps import DB, AppSettings, local_today
+from gjurme.api.budget import STATE_HEADER, BudgetSpent
+from gjurme.api.deps import DB, AppSettings, cached, local_today
 from gjurme.api.schemas import Health, PublicStatus
 from gjurme.api.security import client_ip, require_admin
 from gjurme.config import Settings
@@ -51,10 +52,20 @@ def health() -> Any:
     summary="Readiness (database reachable)",
 )
 def ready(request: Request, response: Response) -> Any:
-    try:
+    def check() -> str | None:
         with request.app.state.session_factory() as s:
-            version = s.execute(text("SELECT version_num FROM ops.alembic_version")).scalar()
+            version: str | None = s.execute(
+                text("SELECT version_num FROM ops.alembic_version")
+            ).scalar()
+        return version
+
+    try:
+        # On a metered plan anyone could keep the database awake with this address.
+        metered = request.app.state.budget.enabled
+        version = cached(request, check, ttl=READY_TTL_SECONDS) if metered else check()
         return {"status": "ok", "version": __version__, "database": True, "migrations": version}
+    except BudgetSpent:
+        raise
     except Exception as exc:
         log.warning("readiness check failed", extra={"error": str(exc)[:200]})
         response.status_code = 503
@@ -70,12 +81,14 @@ def public_status(request: Request, response: Response, db: DB, settings: AppSet
     # Every visitor's page asks for it (the status pill), so it is cached briefly, here and in
     # the browser; a pipeline run every 30 minutes makes 30 s of staleness irrelevant.
     response.headers["Cache-Control"] = f"public, max-age={STATUS_TTL_SECONDS}"
-    return request.app.state.cache.get_or_set(
-        "status", lambda: _public_status(db, settings), ttl=STATUS_TTL_SECONDS
-    )
+    answer = cached(request, lambda: _public_status(db, settings), ttl=STATUS_TTL_SECONDS)
+    if state := request.app.state.budget.header():
+        response.headers[STATE_HEADER] = state
+    return answer
 
 
 STATUS_TTL_SECONDS = 30
+READY_TTL_SECONDS = 30
 
 
 def _public_status(db: Session, settings: Settings) -> dict[str, Any]:
@@ -199,6 +212,7 @@ class Reason(BaseModel):
 
 def _invalidate(request: Request) -> None:
     request.app.state.cache.clear()
+    request.app.state.front_cache.clear()
 
 
 @admin_router.get("/runs", summary="Recent pipeline runs")

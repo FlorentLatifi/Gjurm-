@@ -226,6 +226,11 @@ class Settings(BaseSettings):
     # get 503. Keep it below the DB pool (DB_POOL_SIZE + DB_MAX_OVERFLOW) so cheap requests
     # always find a connection.
     api_max_concurrent_computations: int = Field(default=6, ge=1)
+    # A database plan with monthly caps (api/budget.py, ADR-043; 0 = your own database, no cap).
+    # Megabytes a day that all readers together may take, and the minutes a day the plan lets the
+    # database be awake: readers get what the pipeline's runs leave of them.
+    reader_transfer_mb_per_day: float = Field(default=0, ge=0)
+    plan_awake_minutes_per_day: float = Field(default=0, ge=0, le=1440)
     trust_proxy_headers: bool = False
     expose_docs: bool = True
 
