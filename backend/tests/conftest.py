@@ -25,6 +25,7 @@ from gjurme.db.reference import sync_topics
 from gjurme.ingestion.fetcher import FeedFetcher
 
 FIXTURES = Path(__file__).parent / "fixtures"
+os.environ["VERCEL_TELEMETRY_DISABLED"] = "1"  # as on Vercel (api/serverless.py)
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://postgres@127.0.0.1:5433/gjurme_test"
 )

@@ -150,6 +150,16 @@ FROM ops.settings WHERE key = 'reader_budget';
 - **It happens on ordinary days:** the site has outgrown the free plan's compute. Raising `PLAN_AWAKE_MINUTES_PER_DAY` above 720 risks the whole month; the ways out are in the ADR.
 - **An attack:** add the firewall rule in [DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch).
 
+### "The front page was not renewed"
+
+A warning on a *Free hosting* run. Nothing is broken: the front page is made when a reader opens it, which wakes the free database and costs the readers' budget a few minutes ([ADR-044](DECISIONS.md#adr-044-make-the-front-page-once-per-run-while-the-database-is-awake)). The message says why: `HTTP 503` (the site is down or the budget is used up), `copies from before` (normal for a run started by hand soon after another), `no X-Front-Page header` (the site still runs an older version, or `PUBLIC_URL` is another site).
+
+To see that new function instances find the shared copies, ask after a quiet quarter of an hour; `from=shared` is the answer hoped for:
+
+```bash
+curl -s -o /dev/null -D - "https://gjurm.vercel.app/api/v1/status?run=$(date +%s)" | grep -i x-front-page
+```
+
 ### Clean up entities (outlets' own names, case forms)
 
 The entity pages count a person or place once only when its case forms are one entity (*Kosova / Kosovës / Kosovën*, *Thaçi / Thaçit*) and an outlet's own name is not an entity of its own articles (Reporteri.net's "Gazeta Online Reporteri"; outlets' other names go in `aliases` in `sources.yaml`). New analyses do both (`enrichment/entities.py`); what was stored before needs one cleanup:

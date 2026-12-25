@@ -45,6 +45,10 @@ FLOOR = timedelta(minutes=1)
 SHORT_STEP = timedelta(minutes=3)
 # when the clock cannot be read (the database answered the request, then failed): as before
 FALLBACK_SECONDS = 300
+# a run starts a little after the clock's minute
+START_LAG = timedelta(minutes=1)
+# how often the function makes the front page anew while a run may end at any moment
+LOOK_AGAIN = timedelta(minutes=1)
 DEFAULT_DURATION = timedelta(minutes=3)
 
 
@@ -78,6 +82,23 @@ def edge_ttl(now: datetime, clock: RunClock | None, interval: timedelta, cap: in
         step = SHORT_STEP if running or late < interval else interval
         expires += step * math.ceil((now + FLOOR - expires) / step)
     return max(1, min(cap, int((expires - now).total_seconds())))
+
+
+def copy_ttl(now: datetime, clock: RunClock | None, interval: timedelta, cap: int) -> int:
+    """Seconds the function may answer the front page from a copy made at ``now``: until the next
+    run starts, not until the CDN asks again after it, so that the run finds no copy from before
+    it when it asks for a new one as it ends (api/front_page.py)."""
+    ttl = edge_ttl(now, clock, interval, cap)
+    if clock is None or cap <= 0:
+        return ttl
+    if clock.running and now - clock.started_at < interval:
+        return min(ttl, int(LOOK_AGAIN.total_seconds()))
+    starts = clock.started_at + interval + START_LAG
+    ends = clock.started_at + interval + clock.duration + MARGIN
+    if now < starts:
+        return max(1, min(ttl, int((starts - now).total_seconds())))
+    # Under way, for all we know. Later than that it is late, and the database asleep.
+    return min(ttl, int(LOOK_AGAIN.total_seconds())) if now < ends else ttl
 
 
 def cdn_cache_control(ttl: int, settings: Settings) -> str:
