@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Fixed (free hosting, 2026-12-25)
 - **`/health` answers again on Vercel** instead of redirecting to itself without end. The rewrite `/health/:path*` also matches plain `/health` and asked the function for `/health/`; the function now drops a trailing slash from every path it is asked for.
 - **The uptime monitor checks what `/health` says**: it fails unless the answer is 200 with `"status":"ok"`. A redirect passed before, because `curl -f` fails only from 400 on.
+- **An address ending in a slash works on Vercel**: it redirects (308) to the one without it. `/api/v1/stories/` was Vercel's own 404, `/health/` answered with the app's page, and a crawler got no preview for `/stories/42/`.
 
 ### Security (free hosting, 2026-12-25)
 - **Nobody can use up the free database's month any more** ([ADR-043](docs/DECISIONS.md#adr-043-one-budget-for-all-readers)). One machine could take Neon's 5 GB in 1 to 6 hours, or keep the database awake with a request every few minutes, and the site stopped for the rest of the month. All readers now share a daily budget of megabytes and minutes awake. When it is used up the front page keeps working, rarely opened pages say when they open again, and one address cannot take the others' share.

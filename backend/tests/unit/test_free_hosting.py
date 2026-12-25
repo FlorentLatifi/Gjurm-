@@ -256,6 +256,24 @@ def test_readers_get_the_app_for_a_story_link() -> None:
     assert _vercel_rewrite("/stories/42", "Mozilla/5.0").startswith("/index.html")
 
 
+@pytest.mark.parametrize("path", ["/api/v1/stories/", "/health/", "/sitemap.xml/", "/stories/42/"])
+def test_an_address_ending_in_a_slash_is_the_one_without_it(path: str) -> None:
+    """No function rewrite matches a slash at the end: /api/v1/stories/ was Vercel's own 404 and
+    /health/ the app's page. Vercel now redirects (308) to the address without it, first."""
+    assert VERCEL["trailingSlash"] is False
+    assert _vercel_rewrite(path.removesuffix("/"), "WhatsApp/2.24").startswith(FUNCTION)
+
+
+def test_no_api_route_ends_in_a_slash() -> None:
+    # Vercel and VercelPaths drop the slash, the app would redirect to add it: without end.
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, gjurme_env="test", database_url="postgresql+psycopg://u:p@localhost/x"
+    )
+    paths = create_app(settings, sessionmaker()).openapi()["paths"]
+    assert "/health" in paths
+    assert [path for path in paths if path.endswith("/")] == []
+
+
 # ------------------------------------------------------------------------------------------
 # Database settings from hosting dashboards
 # ------------------------------------------------------------------------------------------
