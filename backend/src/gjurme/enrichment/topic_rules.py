@@ -42,24 +42,28 @@ STRONG: dict[str, str] = {
         |mitrovicen e veriut|mitrovica e veriut|lugina e preshev|lugines se preshev|petkoviq
         |dialogut me serbi|dialogu me serbi|kosove-serbi|kosove - serbi""",
     "elections": """
-        zgjedhj|zgjedhor|votues|kqz$|kqz-|kqz-se|kutit e votimit|kutive te votimit
-        |numerimi i vot|fletevotim|exit poll|sondazh|election""",
+        zgjedhj|zgjedhor|votues|kqz$|kqz-|kutit e votimit|kutive te votimit|numerimi i vot
+        |fletevotim|exit poll|sondazh|election""",
     "eu_integration": """
         anetaresimi ne be|anetaresimin ne be|bashkimi evropian|bashkimit evropian
         |bashkimi europian|bashkimit europian|bashkimin evropian|schengen|vizat$|vizave
-        |liberalizimi i viz|komisioni evropian|komisionit evropian|marta kos|integrimi ne be
-        |integrimin ne be|integrimit evropian|integrimit europian|integrimi europian
-        |integrimi evropian|kapitujt|kapitujve|raporti i progresit|perafrimit me be
-        |perafrim me be""",
+        |komisioni evropian|komisionit evropian|marta kos|integrimi ne be|integrimin ne be
+        |integrimit evropian|integrimit europian|integrimi europian|integrimi evropian
+        |kapitujt|kapitujve|raporti i progresit|perafrimit me be|perafrim me be
+        |status kandidat|statusin kandidat|statusi kandidat|statusin e kandidatit
+        |statusit te kandidatit|plani i rritjes|planit te rritjes|planin e rritjes
+        |agjenda e reformave|agjendes se reformave|agjenden e reformave|drejt nato
+        |anetaresimi ne nato|anetaresimin ne nato|anetaresimit ne nato|fondet e be|liberalizim""",
     "crime_justice": """
         arrest|gjykat|prokuror|aktakuz|aktgjykim|gjyq|vras|vrit|vrau|korrupsion|denohe|denua
-        |denim|vjedh|vjell haraç|vidh|grabit|drog|kokain|marihuan|heroin|kanabis|narkotik
-        |burg$|burgim|burgu|burgos|paraburg|krim$|krime$|krimin|krimet|krimi$|fajesi|mashtrim
-        |mashtroi|mashtrues|spak$|spak-|gjkko|sekuest|konfisk|pranga|flagranc|atentat|trafikim
-        |trafikant|perdhun|pedofil|femicid|vrases|ekstrad|falsifik|kontraband
-        |speciales ne hage|specialja|gjykates speciale|dhomat e specializ|hetuesi
-        |hetimin penal|i dyshuari|te dyshuarit|te dyshuarin|te pandehur|te akuzuar|i akuzuar
-        |fajde|pastrim parash|shperdorim|deshmitar|avokat|apeli|murder|police arrest|court$""",
+        |denim|vjedh|vidh|grabit|drog|kokain|marihuan|heroin|kanabis|narkotik|burg$|burgu
+        |paraburg|krim$|krime$|krimin|krimet|krimi$|fajesi|mashtrim|mashtroi|mashtrues|spak$
+        |spak-|gjkko|konfisk|flagranc|atentat|trafikim|trafikant|perdhun|pedofil|femicid
+        |ekstrad|falsifik|kontraband|specialja|dhomat e specializ|hetuesi|hetimin penal
+        |i dyshuari|te dyshuarit|te pandehur|te akuzuar|i akuzuar|fajde|pastrim parash
+        |shperdorim|deshmitar|avokat|apeli|murder|police arrest|court$|sekuestr|te dyshuarin
+        |specialen|speciales|specialeve|prang|ryshfet|vret$|therje|autopsi|rigjykim|verdikt
+        |haraç""",
     "security_defense": """
         kfor|ushtri|ushtar$|ushtaret|ushtareve|fsk$|fsk-|forcat e armatosura
         |forcave te armatosura|ministri i mbrojtjes|ministria e mbrojtjes
@@ -69,81 +73,91 @@ STRONG: dict[str, str] = {
         aksident|zjarr$|zjarri$|zjarret|zjarrit|zjarrfik|vershim|permbytj|termet|shperthimi
         |shperthim$|fatkeqesi|humb jeten|humbi jeten|humbin jeten|humben jeten|rrezimi i nje
         |rrezimi i heli|rrezohet nje heli|helikopter|lavin|flaket|flaken|perfshihet nga flak
-        |rreshqitj|crash|wildfire|earthquake""",
+        |rreshqitj|crash|wildfire|earthquake|ortek|orteq|permbysj|veture e djeg""",
     "health": """
         shendet|spital|mjek|semund|vaksin|pacient|farmac|ilac|kancer|onkolog|qkuk|shskuk
         |avastin|klinik|barna$|barnat|barnave|infeksion|simptom|vitamin|diabet|fruth|autiz
         |transplant|shtatzan|veshka|covid|gripi$|gripit|kirurg|diagnoz|kolesterol|epidemi
         |tension i gjakut|tensionit te gjakut|insult$|insulti$|insultit|infarkt|sulm ne zemer
-        |ibuprofen|eutanazi|health|doctor|disease|blood pressure|vaccine|medical|cancer|kidney""",
+        |ibuprofen|eutanazi|health|doctor|disease|blood pressure|vaccine|medical|cancer|kidney
+        |shtatzen|farmak|dhimbje|ilaç|pain$|patients""",
     "education": """
         shkoll|universitet|student|arsim|nxenes|mesues|mesimdhen|provim|matura$|matures|rektor
-        |fakultet|bursa per|bursat|school|university""",
+        |fakultet|school|university|bursa studimi|bursa per student|bursat per student""",
     "sports": """
         futboll|ndeshj|kampion|champions|gol$|gola$|golat|golin|gole$|golash|het-trik|hat-trik
-        |sport|olimpi|olimpik|trajner|stervit|lojtar|futbollist|superlig|bundeslig|la liga
-        |premier league|seria a$|serie a$|serie a/|seria a/|conference|europa league|liga e
-        |ligen e|liges se|basket|volejboll|hendboll|tenis$|tenisti|boksi$|boksier|atlet
-        |transferim|merkat|uefa|fifa|ffk$|ffk-|fshf|fiba|nba|formula 1|grand prix|stadium
-        |penallti|derbi|skuadr|kombetarja|kombetares|kombetaren|playoff|play-off|play off
-        |topi i arte|liverpool|real madrid|barcelon|bayern|juventus|arsenal|chelsea|manchester
-        |tottenham|dortmund|atletico|guardiola|napoli$|lazio$|lazios|milan$|milani$|milanin
-        |milanit|interi$|interit|interin|psg|ajax|besiktas|galatasaray|fenerbah|vllaznia
-        |egnatia|flamurtari|fc drita|fc ballkani|fc prishtina|kikboks|boks$|lojerat mesdhetare
-        |lojerave mesdhetare|ronaldo|messi$|mbappe|yamal|bellingham|nokaut|medalj|football
-        |knockout|coach""",
+        |sport|olimpi|trajner|stervit|lojtar|superlig|bundeslig|la liga|premier league
+        |seria a$|serie a$|serie a/|seria a/|conference|europa league|liga e|ligen e|liges se
+        |basket|volejboll|hendboll|tenis$|tenisti|boksi$|boksier|atlet|transferim|merkat|uefa
+        |fifa|ffk$|ffk-|fshf|fiba|nba|formula 1|grand prix|stadium|penallti|derbi|skuadr
+        |kombetarja|kombetares|kombetaren|playoff|play-off|play off|topi i arte|liverpool
+        |real madrid|barcelon|bayern|juventus|arsenal|chelsea|manchester|tottenham|dortmund
+        |guardiola|napoli$|lazio$|lazios|milan$|milani$|milanin|milanit|interi$|interit
+        |interin|psg|ajax|besiktas|galatasaray|fenerbah|vllaznia|egnatia|flamurtari|fc drita
+        |fc ballkani|fc prishtina|kikboks|boks$|lojerat mesdhetare|lojerave mesdhetare|ronaldo
+        |messi$|mbappe|yamal|bellingham|nokaut|medalj|football|knockout|coach|man utd|carabao
+        |knicks|lakers|kupa e|kupen e|kupes se|lojerat olimp|turneu|skuader|gjysmefinal
+        |cerekfinal|finalen e|finalja e|hat-tric|het-tric""",
     "culture_entertainment": """
-        film|muzik|koncert|festival|kengetar|kenge$|kenga|kengen|kenget|artist|aktor|teat
-        |shfaqje|album|libri$|librin|librit|librat|romani$|romanin|ekspozit|piktor|piktur
-        |letersi|poet$|poezi|poeti|big brother|bbvk|babadim|babadimr|reality|showbiz|kinema
-        |netflix|koreograf|skenograf|oskar|grammy|celebrit|bukuroshe|videoklip|muze$|muzeu
-        |muzeut|trashegimi|arkeolog|horoskop|eurovizion|eurovision|karikatur|fustan|dizajner
-        |regjisor|dokumentar|singer|movie|celebrity""",
+        film|muzik|koncert|festival|kenge$|kenga|kengen|kenget|artist|aktor|teat|shfaqje|album
+        |libri$|librin|librit|librat|romani$|romanin|ekspozit|piktor|piktur|letersi|poet$
+        |poezi|poeti|big brother|bbvk|babadim|reality|showbiz|kinema|netflix|koreograf
+        |skenograf|oskar|grammy|celebrit|bukuroshe|videoklip|muze$|muzeu|trashegimi|arkeolog
+        |horoskop|eurovizion|eurovision|karikatur|fustan|dizajner|regjisor|dokumentar|singer
+        |movie|evrovizion|oscar|kardashian|taylor swift|jennifer lopez|kate middleton|balad""",
     "environment_energy": """
-        energji|energjetik|energjis|energjin|rryme$|rrymen|rryma$|rrymes|kostt|kek$|kek-
-        |termocentral|termokos|qymyr|ngrohj|hidrocentral|panele diell|solar|ndotj|mjedis
-        |klimatik|klimes|klima$|temperatur|reshje|reshjet|bore$|bora$|bores$|stuhi|thatesir
-        |moti$|motit$|vranesir|riciklim|pyjet|pyjeve|biodiversit|ndryshimet klimatike
-        |vale te nxehte|energy|climate|weather|met office""",
+        energji|energjetik|rryme$|rrymen|rryma$|rrymes|kostt|kek$|kek-|termocentral|termokos
+        |qymyr|ngrohj|hidrocentral|panele diell|solar|ndotj|mjedis|klimatik|klimes|klima$
+        |temperatur|reshje|bore$|bora$|bores$|stuhi|thatesir|moti$|motit$|vranesir|riciklim
+        |pyjet|pyjeve|biodiversit|ndryshimet klimatike|vale te nxehte|energy|climate|weather
+        |met office""",
     "infrastructure_transport": """
         autostrad|asfalt|hekurud|treni$|trenat|trenave|infrakos|aeroport|bajpas|rruges se
         |segmentin rrug|segmenti rrug|rruga rajonale|rruges rajonale|rrugor|leje ndertimi
         |leje per ndertimin|ujesjelles|kanalizim|ndricimit publik|patentave|patente shoferi
-        |punimet ne|ura e re|ures se re|urbanistik""",
+        |punimet ne|ura e re|ures se re|urbanistik|pikat kufitare|piken kufitare
+        |pikave kufitare|kolonat|kolona te gjata|unaza e|unazes se|parkim""",
     "diaspora": """
         diaspor|mergat|emigrant|emigracion|migrant|refugjat|azilkerk|kurbet|bashkatdhetar
-        |konsullat""",
+        |konsullat|trafik emigrant|debimi i emigr""",
     "technology_science": """
-        teknologji|teknologjis|internet|aplikacion|inteligjenca artificiale
-        |inteligjences artificiale|inteligjencen artificiale|chatgpt|openai|nvidia|google
-        |iphone|samsung|youtube|whatsapp|softuer|haker|kiberneti|satelit|nasa|robot|kompjuter
-        |smartphone|algoritm|startup|shkencetar|fortnite|videoloj|artificial intelligence
-        |technology|scientist""",
+        teknologji|internet|aplikacion|inteligjenca artificiale|inteligjences artificiale
+        |inteligjencen artificiale|chatgpt|openai|nvidia|google|iphone|samsung|youtube
+        |whatsapp|softuer|haker|kiberneti|satelit|nasa|robot|kompjuter|smartphone|algoritm
+        |startup|shkencetar|fortnite|videoloj|artificial intelligence|technology|scientist
+        |microsoft|spacex|kuantik|meteor|asteroid|kozmik|galakt|laborator|starlink|eksperiment
+        |moon$|earth""",
     "economy": """
-        ekonomi|cmimet|cmimeve|inflacion|buxhet|tatim|taksa|taksat|taksave|invest|biznes
-        |eksport|import|banka qendrore|bankes qendrore|bankat|bankave|bankes komb|guvernator
-        |tender|pagat$|pagave|paga minimale|page$|dogan|tregti|kredi|bujqesi|bujqesor|fermer
-        |ipard|turiz|prokurim|sindikat|privatiz|punesim|papunesi|inflation|borsa|trepc|grev
-        |bonusi i|economy|market$""",
+        ekonomi|cmimet|cmimeve|inflacion|buxhet|tatim|taksa|invest|biznes|eksport|import
+        |banka qendrore|bankes qendrore|bankat|bankave|bankes komb|guvernator|tender|pagat$
+        |pagave|paga minimale|page$|dogan|tregti|kredi|bujqesi|bujqesor|fermer|ipard|turiz
+        |prokurim|sindikat|privatiz|punesim|papunesi|inflation|borsa|trepc|grev|economy
+        |market$|cmimi i naft|nafta sot|nafta bie|bursat nderkomb|bursave|bitcoin|kartemonedh
+        |euroja digjitale|euros digjitale|norma baze|normen baze|normat e interesit
+        |normave te interesit|norma e interesit|normen kryesore te interesit|bonus|punedhen""",
     "international": """
         shba$|shba-|sh.b.a|rusi$|rusia|rusise|rusine|ruse$|rus$|ruset$|ukrain|trump|putin
         |zelensk|netanyah|netanja|izrael|irani$|iranit|iran$|iranin|iraniane|gaza$|gazes|hamas
         |kina$|kines$|kinen|kineze|xi jinping|okb$|okb-|g20|erdogan|macron|merz$|meloni
         |starmer|orban|kreml|moska|moske|kiev|siri$|sirise|liban|sudan|somali|venezuel|taleban
         |afgan|hormuz|armepushim|pentagon|shtepia e bardhe|shtepise se bardhe|palestin|rubio
-        |india$|indise|pakistan|japoni|kore|brazil|eisenkot|israel|ukraine|russia""",
+        |india$|indise|pakistan|japoni|kore|brazil|eisenkot|israel|russia""",
     "society": """
         te drejtat e njeriut|te drejtave te njeriut|barazi gjinore|barazise gjinore
         |dhuna me baze|dhunes me baze|dhune ne familje|dhuna ne familje|kisha$|kishes|xhami
         |papa fran|papa leo|papes$|besimtar|myslim|katolik|ortodoks|lgbt|varferi
         |ndihma sociale|ndihmes sociale|skema sociale|kodi civil|kodit civil|kodin civil
         |gazetaret|gazetareve|agk$|agk-se|lirine e medias|liria e medias|lirise se medias
-        |keqinform|dezinform|pensionist|pensionet|pensioneve|human rights""",
+        |keqinform|dezinform|pensionist|pensionet|pensioneve|human rights|ipeshkv|mesha$
+        |meshen|katedral|dom gjergj|prift|imam|haxh$|shoqerise civile|shoqeria civile
+        |shoqerine civile""",
     "politics": """
         kuvend|opozit|deputet|pdk$|pdk-|ldk$|ldk-|lvv|vetevendosj|aak$|aak-|bdi$|bdi-|lsi$
         |nisma$|koalicion|mocion|legjislatur|parlamentar|interpelanc|projektligj
         |komisioni hetimor|komisionit hetimor|qeverise se re|qeveria e re|partia|partise
-        |demokratike|socialist|doreheqj|jep dorehe|protest|kryeparlamentar|zevendeskryemin""",
+        |demokratike|socialist|doreheqj|jep dorehe|protest|kryeparlamentar|zevendeskryemin
+        |mblidhet qeveria|mbledhje elektronike|mbledhjen e qeveri|mbledhje te qeveri
+        |seance plenare|seancen plenare|seanca plenare|kryebashkiak|ligjvenes""",
 }
 
 WEAK: dict[str, str] = {
@@ -153,42 +167,47 @@ WEAK: dict[str, str] = {
     "eu_integration": """
         be-|bruksel|integrim|anetaresim|kapituj|negociat|nato$|nato-|evropian|europian""",
     "crime_justice": """
-        polici|policor|hetim|hetoh|hetoj|akuz|dyshoh|dyshua|seanc|hage$|hages|dhun|therte
-        |thike|pistolet|armeve|arme$|viktim|plagos|rrah|kerkim|drejtesi|speciale|vdekj
-        |masa e sigur|aksion|zhduk|ngacm|kanos""",
+        polici|policor|hetim|hetoh|hetoj|akuz|dyshoh|dyshua|seanc|hages|dhun|therte|thike
+        |pistolet|armeve|arme$|viktim|plagos|rrah|kerkim|drejtesi|vdekj|masa e sigur|aksion
+        |zhduk|ngacm|kanos|speciale|hage$|haga$|gjob|padi$|padis|denonc|abuz|keqperdor
+        |keqtrajt|policve|i mitur|te mitur|kallez""",
     "security_defense": """
         nato$|nato-|mbrojtj|siguri|terror|raket|kufi|ushtarak|arme$|inteligjenc""",
     "accidents_disasters": """
         vdes|vdiq|vdekur|plagos|perplas|pa jete|te pajete|i pajete|automjet|makina$|viktima$
         |zjarr|mbyt|shperthe|rrezoh|rrezim|flak|djeg""",
     "health": """
-        trajtim|zemr|gjum|stres|diet|ushqime|grip|operacion|sheru|plak|virus|sleep|heart|teeth""",
-    "education": "mesim|bursa$|kurrikul|akademi|teste|student|teacher",
+        trajtim|zemr|gjum|stres|diet|ushqime|grip|operacion|sheru|plak|virus|sleep|heart|teeth
+        |mushkeri|foshnj|lindj|imunitet""",
+    "education": "mesim|kurrikul|akademi|teste|teacher",
     "sports": """
         fitore|fiton|mposht|loje$|lojes$|barazim|sezon|botero|liga$|ligat$|klub|ekip|top$
-        |turne|kupa$|kupen|asllani|rekord|kontrat|dyluftim|gym$""",
+        |kupa$|kupen|asllani|rekord|kontrat|dyluftim|gym$|karrier|united$|unitedi|duel|ring$
+        |ringun|finale""",
     "culture_entertainment": """
         cift|dashuri|martes|dasm|modele|moda$|skene$|skenen|foto$|emision|kultur|cmimin|cmimi$
-        |banoret|bukuri|vip$|lifestyle|people who""",
+        |banoret|bukuri|vip$|lifestyle|people who|princ harry|princi|mbret|atraksion|pushime
+        |emocion""",
     "environment_energy": """
-        reduktim|elektrik|gaz$|gazit|mbetje|natyr|diell|shi$|shiu$|lumi|karburant|naft""",
+        reduktim|elektrik|gaz$|gazit|mbetje|natyr|diell|shi$|shiu$|lumi|dimer|dimri""",
     "infrastructure_transport": """
         rrug|ndertim|ndertoh|trafik|transport|autobus|shofer|qarkullim|vozit|bashkia e|ura$
-        |ures$|port$|punime|parkim|makina$|driving""",
-    "diaspora": "azil|emigr|migrim|zvicer|shqiptaret ne|debuar",
+        |ures$|port$|punime|makina$|driving|aeroplan|udhetar|flutur|vetur""",
+    "diaspora": "azil|emigr|migrim|zvicer|shqiptaret ne|debuar|pa letra|bashkatdhet|merg",
     "technology_science": """
-        shkenc|studim|digjital|telefon|instagram|tiktok|aplikacion|kibern|study""",
+        shkenc|studim|digjital|telefon|instagram|tiktok|kibern|study|musk|planet|qiell""",
     "economy": """
         cmim|euro$|eurove|milion|miliard|dollar|leke$|lekesh|borxh|banka$|kompani|fatur|tarif
-        |pronat|prona$|pages|bonus|pension|punetor|tregu|tregj|tregun|shitj|monedh|naft
-        |karburant""",
+        |pronat|prona$|pages|pension|punetor|tregu|tregj|shitj|monedh|naft|karburant|turist
+        |konkurrenc|miniere|minator|interesit|sektori privat|lehon""",
     "international": """
         ambasador|diplomat|samit|gjerman|franc|britani|itali|turqi|kroaci|kroat|greqi|greke
-        |amerikan|evrope$|evropa$|europa$|europe$|botes|presidenti amerik|konflikt|luft
-        |ushtarak|serbi$|serbia|serbise|serbine|kanada|spanj|austri|zvicer|president""",
+        |amerikan|evrope$|evropa$|europa$|europe$|botes|konflikt|luft|ushtarak|serbi$|serbia
+        |serbise|serbine|kanada|spanj|austri|zvicer|president|kube|kuba$|bolivi|kuvajt|hungari
+        |mbreteria e bashkuar|global""",
     "society": """
         gjinor|grave$|grate|femij|festa|krishtlindj|fund vit|vjetor|media|gazetar|qytetar
-        |tradit|fetar|familj|pretend|rreme|rrejshem""",
+        |tradit|fetar|familj|pretend|rreme|rrejshem|solidar|bamires|humanitar|jetim|varfer""",
     "politics": """
         qeveri|ministr|kryeministr|president|parti$|kryetar|bashki|komun|politik|ligj
         |parlament|kurti$|kurtit|kurtin|rama$|rames|ramen|berish|haradinaj|osmani|haxhiu
@@ -213,6 +232,10 @@ PAIRS: tuple[tuple[str, str, str], ...] = (
     ("makin", "perplas", "accidents_disasters"),
     ("automjet", "perplas", "accidents_disasters"),
     ("kompani", "milion", "economy"),
+    ("aksident", "autostrad", "accidents_disasters"),
+    ("aksident", "rrug", "accidents_disasters"),
+    ("dhun", "protest", "politics"),
+    ("cmim", "gazetar", "society"),
     ("fiton", "cmimin", "culture_entertainment"),
     ("fitues", "cmimi", "culture_entertainment"),
     *((war, where, "international") for war in _WAR for where in _AT_WAR),
