@@ -326,3 +326,28 @@ Short records of the decisions that shape the system: context, the decision, and
 - One more query per page that no cache holds: 224 headlines and openings of ≈ 50 KB for 16 December, 12 ms more on a local database. At 48 runs a day that is ≈ 75 MB a month for the front page, of the 5 GB Neon allows (ADR-038).
 - The labels are one reader's, and the limits were chosen with the flooded days in view; the days kept aside for the test were all ordinary ones. The next flood is the real test.
 - The word table ages slowly (it holds everyday words), but should be rebuilt with `ordinary_shares` when a new sample of several quiet weeks exists.
+
+## ADR-042: Related stories share telling words, not names
+**Context.** A story page listed the stories within three days that shared two names with it. "Kosovës" and "Prishtinë" are two names, so a drug arrest led to parking fines, and "Ukrainës" and "Ukrainën" were two different ones. In a blind check 36 of 123 suggestions were related to the story they stood under.
+**Decision.** `stories/related.py` compares the words of the headlines and opening lines, as ADR-041 does.
+- **Rare words weigh more**, measured against ordinary days (`ordinary_words.json`). About 495 stems that every kind of news uses ("arrestohet", "takim", "humb jetën") weigh half (`stock_words.txt`): two accidents share them and are two accidents.
+- **One word is never enough.** What two stories share beyond their strongest word must count too (0.07 of a similarity that must pass 0.28). A person's names count as one word.
+- **Both headlines need a word in common** that is neither a stock word nor a person's name.
+- **Six at most, the closest first, and none when nothing is close enough.** The section is then hidden.
+**Measured** on real news of 7–24 December. "Related" means the same event, affair, case or dispute, or its direct sequel; the same person, town or club is not enough. The last check used 70 stories that no earlier step had seen, with the suggestions of both methods mixed and judged before their origin was known:
+
+| | two shared names | this rule |
+|---|---|---|
+| suggestions that are related | 36 of 123 (29 %) | **52 of 63 (83 %)** |
+| stories with a related suggestion | 17 of 70 | **26 of 70** |
+| stories with only unrelated ones | 14 of 70 | **5 of 70** |
+
+The goal was 80 %. Comparing 120 near stories instead of 60, set after the check, adds one suggestion to these (53 of 64), which had been judged related. The 70 stories are in `tests/fixtures/related`.
+**Coverage.** Stories with any suggestion went from 52 % to 46 % among 584 stories of two or more outlets, because wrong ones are gone, and from 16 % to 32 % among 900 of one outlet. The blind check covers the first group only.
+**Two earlier versions failed.** Word similarity alone was right on the days it was chosen on and gave 62 % on a day kept aside. A shorter list of stock words gave 81 % on three days of news and 76 % when the same stories had five days to choose from, which is nearer to what the site holds. Each time the rule was changed on other stories and checked again on unseen ones.
+**Alternatives.** *Names with weights*: two stories about one minister still match, and many short articles have no names. *How often a word's stories belong together*, *words in the news more than usual*, *a fitted model of 14 clues*: no better than the similarity alone on days left out. *Embeddings*: a model or an API for every story, against $0 (ADR-020). *Storing the links in the database*: a migration, and links that age as new stories arrive.
+**Consequences.**
+- The usual page takes 2–8 ms longer on a local database (one in twenty 17–31 ms in all) and receives 5–18 KB instead of 0.4–2 KB. 10,000 story pages that no cache holds are ≈ 0.2 GB of the 5 GB a month Neon allows (ADR-038). The trigram index of the headlines finds the near stories; without it the search takes 31 ms.
+- About one suggestion in six is still wrong. A common cause is one telling word among stock words: two drug arrests in Italy, two stories about the price of oil. The page says a match can be wrong.
+- The labels are one reader's.
+- Both word lists are for Albanian. A story in another language gets few suggestions, or none.

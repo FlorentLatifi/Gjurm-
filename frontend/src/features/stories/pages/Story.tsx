@@ -279,7 +279,7 @@ export function StoryPage() {
         <section className="story-related" aria-labelledby="related-heading">
           <div className="sec-head">
             <h2 id="related-heading">{t("Related stories")}</h2>
-            <p>{t("Stories within three days that name the same people, organisations or places.")}</p>
+            <p>{t("From the three days before and after, matched by the words of their headlines and opening lines. A match can be wrong.")}</p>
           </div>
           <div className="story-related__list">{s.related.map((r) => <StoryCard key={r.id} story={r} lens={lens} compact />)}</div>
         </section>
