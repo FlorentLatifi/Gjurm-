@@ -13,8 +13,8 @@ When the evidence is thin or two topics are level, the answer is None. A reader 
 by no topic than by a guess: a wrong one puts the article on the wrong page.
 
 Stems are written folded (ë → e, ç → c, lower case) and match the start of a word; "$" ends the
-word. Change them only with ``gjurme topics-eval`` before and after, never by looking at its test
-set (docs/AI_ENRICHMENT.md).
+word. After a change, raise ``RULES_VERSION`` and compare the scores of
+tests/unit/test_topic_rules.py before and after (docs/AI_ENRICHMENT.md, "Free mode").
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ from collections.abc import Iterable, Mapping
 from urllib.parse import unquote, urlsplit
 
 from gjurme.ingestion.normalize import fold
+
+RULES_VERSION = "2026-12-25"  # part of the key under which the rules' answers are stored
 
 STRONG_WORD, WEAK_WORD = 3, 1
 HEADLINE = 2  # a word there counts this many times

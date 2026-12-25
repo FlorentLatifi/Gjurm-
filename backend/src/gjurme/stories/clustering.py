@@ -587,21 +587,35 @@ def _merge(
     return keep
 
 
+# A story's topic: what the AI-analysed articles say, else the keyword rules' majority. The rules'
+# "other" means "not sure" (ADR-046) and counts only when nothing else is known. A tie goes to the
+# topic that was reported first.
 _REFRESH = """
+    WITH member AS (
+      SELECT a.id, a.story_id, a.published_at, a.primary_topic_id AS topic_id,
+             CASE WHEN e.provider <> 'fake' THEN 2 WHEN t.slug <> 'other' THEN 1 ELSE 0 END AS rank
+      FROM core.articles a
+      LEFT JOIN core.topics t ON t.id = a.primary_topic_id
+      LEFT JOIN core.enrichments e ON e.article_id = a.id AND e.is_current
+      WHERE a.story_id {which}),
+    topic AS (
+      SELECT DISTINCT ON (story_id) story_id, topic_id
+      FROM (SELECT story_id, rank, topic_id, count(*) AS n, min(published_at) AS first_at
+            FROM member WHERE topic_id IS NOT NULL GROUP BY story_id, rank, topic_id) counted
+      ORDER BY story_id, rank DESC, n DESC, first_at, topic_id)
     UPDATE core.stories st SET
       first_published_at = agg.first_at,
       last_published_at = agg.last_at,
       published_date = (agg.first_at AT TIME ZONE :tz)::date,
-      primary_topic_id = agg.topic,
+      primary_topic_id = (SELECT topic_id FROM topic WHERE topic.story_id = st.id),
       representative_article_id = CASE
         WHEN st.representative_article_id = ANY(agg.members) THEN st.representative_article_id
         ELSE agg.members[1] END,
       updated_at = now()
     FROM (
       SELECT story_id, min(published_at) AS first_at, max(published_at) AS last_at,
-             mode() WITHIN GROUP (ORDER BY primary_topic_id) AS topic,
              array_agg(id ORDER BY published_at, id) AS members
-      FROM core.articles WHERE story_id {which} GROUP BY story_id
+      FROM member GROUP BY story_id
     ) agg
     WHERE st.id = agg.story_id
 """
