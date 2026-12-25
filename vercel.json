@@ -4,6 +4,7 @@
   "installCommand": "bash deploy/scripts/vercel-install.sh",
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/dist",
+  "trailingSlash": false,
   "regions": [
     "iad1"
   ],
@@ -14,13 +15,6 @@
       "excludeFiles": "{frontend/**,docs/**,deploy/**,backend/tests/**,**/__pycache__/**}"
     }
   },
-  "redirects": [
-    {
-      "source": "/:path((?!api/|health)(?:[\\w-]+/)*[\\w-]+)/",
-      "destination": "/:path",
-      "permanent": true
-    }
-  ],
   "rewrites": [
     {
       "source": "/stories/:id([1-9]\\d*)",

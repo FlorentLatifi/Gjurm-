@@ -274,30 +274,6 @@ def test_an_address_that_does_not_exist_is_a_404(path: str) -> None:
         assert _vercel_rewrite(path, user_agent) is None
 
 
-@pytest.mark.parametrize(
-    ("path", "to"),
-    [
-        ("/about/", "/about"),
-        ("/topics/kosovo_serbia/", "/topics/kosovo_serbia"),
-        ("/stories/42/", "/stories/42"),
-        # the function answers these with or without the slash
-        ("/api/v1/stories/", None),
-        ("/health/", None),
-        # never to another site: "//evil.example" would be one
-        ("//evil.example/", None),
-        ("//evil/", None),
-        ("/\\evil/", None),
-        ("/https://evil.example/", None),
-        ("/", None),
-    ],
-)
-def test_a_page_has_one_address(path: str, to: str | None) -> None:
-    [rule] = VERCEL["redirects"]
-    assert rule["permanent"] and rule["destination"] == "/:path"
-    match = _source_pattern(rule["source"]).fullmatch(path)
-    assert (f"/{match['path']}" if match else None) == to
-
-
 # A path parameter in a rewrite's source: ":path*", or ":id(pattern)" with one level of brackets.
 _PARAMETER = re.compile(r"/:(\w+)(?:(\*)|\(((?:[^()]|\([^()]*\))*)\))")
 
@@ -361,6 +337,26 @@ def test_every_api_path_is_answered_through_the_rewrites(
     assert response.status_code == 200 or response.status_code >= 500, response.headers
     if path == "/health":
         assert (response.status_code, response.json()["status"]) == (200, "ok")
+
+
+@pytest.mark.parametrize("path", ["/api/v1/stories/", "/health/", "/sitemap.xml/", "/stories/42/"])
+def test_an_address_ending_in_a_slash_is_the_one_without_it(path: str) -> None:
+    """No function rewrite matches a slash at the end: /api/v1/stories/ was Vercel's own 404 and
+    /health/ the app's page. Vercel now redirects (308) to the address without it, first. The
+    Caddyfile does the same for the pages: frontend/e2e/seo.spec.ts."""
+    assert VERCEL["trailingSlash"] is False
+    destination = _vercel_rewrite(path.removesuffix("/"), "WhatsApp/2.24")
+    assert destination and destination.startswith(FUNCTION)
+
+
+def test_no_api_route_ends_in_a_slash() -> None:
+    # Vercel and VercelPaths drop the slash, the app would redirect to add it: without end.
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, gjurme_env="test", database_url="postgresql+psycopg://u:p@localhost/x"
+    )
+    paths = create_app(settings, sessionmaker()).openapi()["paths"]
+    assert "/health" in paths
+    assert [path for path in paths if path.endswith("/")] == []
 
 
 # ------------------------------------------------------------------------------------------
