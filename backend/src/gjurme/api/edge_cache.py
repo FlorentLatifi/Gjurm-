@@ -26,7 +26,7 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -94,20 +94,20 @@ _LATEST_RUNS = text("""
 """)
 
 
-def read_clock(session: Session) -> RunClock | None:
-    rows = session.execute(_LATEST_RUNS).all()
-    if not rows:
+def run_clock(runs: Sequence[tuple[datetime, datetime | None, str]]) -> RunClock | None:
+    """The clock from the latest runs (start, end, status), newest first."""
+    if not runs:
         return None
-    durations = [
-        r.finished_at - r.started_at
-        for r in rows
-        if r.status != "running" and r.finished_at is not None
-    ]
+    durations = [end - start for start, end, status in runs if status != "running" and end]
     return RunClock(
-        started_at=rows[0].started_at,
-        running=rows[0].status == "running",
+        started_at=runs[0][0],
+        running=runs[0][2] == "running",
         duration=min(durations) if durations else DEFAULT_DURATION,
     )
+
+
+def read_clock(session: Session) -> RunClock | None:
+    return run_clock([(r[0], r[1], r[2]) for r in session.execute(_LATEST_RUNS)])
 
 
 class EdgeClock:

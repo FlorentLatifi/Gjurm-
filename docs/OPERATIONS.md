@@ -136,6 +136,20 @@ Neon stops the database when a month's compute (100 CU-hours) or transfer (5 GB)
    - **A new project** in AWS us-east-1 with the newest backup restored into it ($0, but the news since that backup is missing), then the new `DATABASE_URL` in GitHub and Vercel. A stopped database cannot be dumped.
 3. See that *Actions → Neon usage* is set up ([DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch)): it warns days before the limit.
 
+### Readers see "today's share is used up"
+
+The readers' budget for the free database ([ADR-043](DECISIONS.md#adr-043-one-budget-for-all-readers)) is empty: a flood, a crawler, or more readers than the free plan carries. The front page still works, and every page opens during each pipeline run and 2 minutes after it. The API logs `reader budget used up` once an hour.
+
+```sql
+SELECT round((value->>'bytes')::numeric / 1048576) AS mb_left,
+       round((value->>'awake')::numeric / 60) AS minutes_awake_left, updated_at
+FROM ops.settings WHERE key = 'reader_budget';
+```
+
+- **One afternoon is worth more than the limit:** `DELETE FROM ops.settings WHERE key = 'reader_budget';` starts it full again (240 MB and three days' minutes). Look at Neon → *Usage* first.
+- **It happens on ordinary days:** the site has outgrown the free plan's compute. Raising `PLAN_AWAKE_MINUTES_PER_DAY` above 720 risks the whole month; the ways out are in the ADR.
+- **An attack:** add the firewall rule in [DEPLOYMENT.md](DEPLOYMENT.md#limits-and-what-to-watch).
+
 ### Clean up entities (outlets' own names, case forms)
 
 The entity pages count a person or place once only when its case forms are one entity (*Kosova / Kosovës / Kosovën*, *Thaçi / Thaçit*) and an outlet's own name is not an entity of its own articles (Reporteri.net's "Gazeta Online Reporteri"; outlets' other names go in `aliases` in `sources.yaml`). New analyses do both (`enrichment/entities.py`); what was stored before needs one cleanup:

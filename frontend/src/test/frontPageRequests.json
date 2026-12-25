@@ -1,0 +1,8 @@
+[
+  "/api/v1/analytics/trends/entities?limit=6",
+  "/api/v1/status?",
+  "/api/v1/stories/blindspots?days=7",
+  "/api/v1/stories?days=3&min_sources=2&page=1&page_size=15&sort=top",
+  "/api/v1/stories?days=3&min_sources=2&page=1&page_size=8&sort=latest",
+  "/api/v1/topics/taxonomy?"
+]

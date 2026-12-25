@@ -25,6 +25,19 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       </div>
     );
   }
+  if (error instanceof ApiError && error.code === "over_budget") {
+    // not a fault: the page opens again, and the front page always does (api/budget.py)
+    const minutes = Math.ceil((error.retryAfter ?? 3600) / 60);
+    return (
+      <div className="state" role="status">
+        <p>
+          {t("GJURMË runs on a free database, and today's share for rarely opened pages is used up.")}{" "}
+          {minutes < 60 ? t("Try again in {n} minutes.", { n: String(minutes) }) : t("Try again later.")}
+        </p>
+        <Link to="/">{t("Go to the top stories")}</Link>
+      </div>
+    );
+  }
   let message = t("Something went wrong while loading this data.");
   if (error instanceof ApiError) {
     if (error.code === "rate_limited") {
