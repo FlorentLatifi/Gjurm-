@@ -22,7 +22,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 PATH_PARAM = "__path"
 # Only link-preview crawlers reach the function with /stories/{id}: vercel.json gives every
 # other client the static app there.
-_STORY_PREVIEW = re.compile(r"^/stories/([0-9]+)/?$")
+_STORY_PREVIEW = re.compile(r"^/stories/([0-9]+)$")
 _ALIASES = {"/sitemap.xml": "/api/share/sitemap.xml"}
 
 
@@ -57,12 +57,17 @@ def serverless_defaults(env: Mapping[str, str]) -> dict[str, str]:
 
 
 def original_path(path: str, query: str) -> tuple[str, str]:
-    """The path (and query, without ``__path``) the app should serve."""
+    """The path (and query, without ``__path``) the app should serve.
+
+    Without a trailing slash: Vercel's "/health/:path*" also matches plain /health and asks for
+    "health/", and the app's redirect to /health would be rewritten the same way without end.
+    """
     params = parse_qsl(query, keep_blank_values=True)
     asked = [value for key, value in params if key == PATH_PARAM]
     if asked:
         path = "/" + asked[0].lstrip("/")
         query = urlencode([(key, value) for key, value in params if key != PATH_PARAM])
+    path = path.rstrip("/") or "/"
     if match := _STORY_PREVIEW.match(path):
         path = f"/api/share/stories/{match.group(1)}"
     return _ALIASES.get(path, path), query
