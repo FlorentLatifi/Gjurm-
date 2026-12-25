@@ -8,6 +8,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - **Opening the front page no longer wakes the database** ([ADR-044](docs/DECISIONS.md#adr-044-make-the-front-page-once-per-run-while-the-database-is-awake)). Each pipeline run asks the site for the front page as it ends (`gjurme refresh-front-page`), and all function instances share the answers in Vercel's Runtime Cache. In a simulated month this saves about 500 wake-ups and 13 to 16 compute hours, and more ordinary readers fit into the budget: at 120 pages a day that no cache holds, 85 % open instead of 62 %; at 80 a day all do.
 - API: the header `X-Front-Page` on the front page's answers says when they were made and where they came from.
 
+### Fixed (free hosting, 2026-12-25)
+- **`/health` answers again on Vercel** instead of redirecting to itself without end. The rewrite `/health/:path*` also matches plain `/health` and asked the function for `/health/`; the function now drops a trailing slash from every path it is asked for.
+- **The uptime monitor checks what `/health` says**: it fails unless the answer is 200 with `"status":"ok"`. A redirect passed before, because `curl -f` fails only from 400 on.
+
 ### Security (free hosting, 2026-12-25)
 - **Nobody can use up the free database's month any more** ([ADR-043](docs/DECISIONS.md#adr-043-one-budget-for-all-readers)). One machine could take Neon's 5 GB in 1 to 6 hours, or keep the database awake with a request every few minutes, and the site stopped for the rest of the month. All readers now share a daily budget of megabytes and minutes awake. When it is used up the front page keeps working, rarely opened pages say when they open again, and one address cannot take the others' share.
 - `/health/ready`, `/articles/{id}` and `/topics/taxonomy` are cached; they reached the database on every request.
