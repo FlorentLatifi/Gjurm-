@@ -776,8 +776,10 @@ def test_story_sample_exports_derived_data_and_scores_like_the_stored_stories(
     with db() as s:
         cluster_pending(s, settings)
     with db() as s:
+        s.execute(update(Article).values(feed_categories=["Politikë"]))
         sample = export_sample(s, hours=48)
     articles = sample["articles"]
+    assert all(a["categories"] == ["Politikë"] for a in articles)
     assert [a["id"] for a in articles] == list(range(1, len(articles) + 1))
     budget = [a for a in articles if a["title"] == "Buxheti 2027 kalon në Kuvend me 61 vota"]
     assert len(budget) == 1

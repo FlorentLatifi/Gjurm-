@@ -40,7 +40,8 @@ from gjurme.stories.clustering import ClusterParams, _load, _Row, group
 from gjurme.stories.similarity import EXCERPT_MAX_WORDS, Doc, content_words, resolve_names
 
 _META_SQL = text("""
-    SELECT a.id, s.slug, a.url FROM core.articles a JOIN core.sources s ON s.id = a.source_id
+    SELECT a.id, s.slug, a.url, a.feed_categories
+    FROM core.articles a JOIN core.sources s ON s.id = a.source_id
     WHERE a.id = ANY(:ids)
 """)
 
@@ -59,27 +60,27 @@ def export_sample(
 
     Ids are renumbered 1..n in publication order; ``story`` is the story the current clustering
     put the article in (renumbered too), a starting point for the labels, not a label.
+    ``categories`` are the outlet's own, from its feed.
     """
     end = now or datetime.now(UTC)
     rows = _load(session, end - timedelta(hours=hours), end)
-    meta = {
-        r.id: (r.slug, r.url) for r in session.execute(_META_SQL, {"ids": [r.id for r in rows]})
-    }
+    meta = {r.id: r for r in session.execute(_META_SQL, {"ids": [r.id for r in rows]})}
     local = {r.id: i for i, r in enumerate(rows, 1)}
     stories: dict[int, int] = {}
     articles: list[dict[str, Any]] = []
     for r in rows:
-        slug, url = meta[r.id]
+        article = meta[r.id]
         story = None
         if r.story_id is not None:
             story = stories.setdefault(r.story_id, len(stories) + 1)
         articles.append(
             {
                 "id": local[r.id],
-                "outlet": slug,
+                "outlet": article.slug,
                 "published_at": _iso(r.published_at),
                 "title": r.doc.title,
-                "url": url,
+                "url": article.url,
+                "categories": list(article.feed_categories),
                 "words": sorted(set(content_words(r.doc.excerpt, max_words=EXCERPT_MAX_WORDS))),
                 "people": sorted(set(r.doc.people)),
                 "places": sorted(set(r.doc.places)),
