@@ -4,6 +4,7 @@
   "installCommand": "bash deploy/scripts/vercel-install.sh",
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/dist",
+  "trailingSlash": false,
   "regions": [
     "iad1"
   ],
