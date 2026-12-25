@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from gjurme.analytics.stories import FollowedOutlet, followed_on
+from gjurme.analytics.stories import RELATED_POOL, FollowedOutlet, followed_on
 from gjurme.api.app import create_app
 from gjurme.config import Settings
 from gjurme.db.models import Article, Source, Story, Topic
@@ -1371,3 +1371,125 @@ def test_the_api_never_shows_the_words_the_order_was_made_from(
         s.execute(update(Article).values(excerpt="Fjali e brendshme e botuesit"))
     text_ = client.get("/api/v1/stories", params={"days": 3, "min_sources": 2}).text
     assert "Fjali e brendshme" not in text_
+
+
+# ------------------------------------------------------------------------------------------------
+# Related stories are about the same thing (ADR-042)
+# ------------------------------------------------------------------------------------------------
+def one_story(
+    s: Session,
+    title: str,
+    *,
+    at: datetime = NOW,
+    outlets: tuple[str, ...] = ("qendra",),
+    excerpt: str | None = None,
+    entities: list[tuple[str, str]] | None = None,
+) -> int:
+    story = Story(
+        first_published_at=at, last_published_at=at, published_date=at.astimezone(TZ).date()
+    )
+    s.add(story)
+    s.flush()
+    for slug in outlets:
+        src = s.scalar(select(Source).where(Source.slug == slug)) or rated_source(s, slug)
+        art = article(s, src, title, at, excerpt=excerpt, entities=entities)
+        s.execute(update(Article).where(Article.id == art).values(story_id=story.id))
+    return story.id
+
+
+def related_to(client: TestClient, story_id: int) -> list[int]:
+    client.app.state.cache.clear()  # type: ignore[attr-defined]
+    return [r["id"] for r in client.get(f"/api/v1/stories/{story_id}").json()["related"]]
+
+
+WASTE = "Inceneratori i Mitrovicës, kompania austriake fiton tenderin"
+
+
+def test_related_stories_are_about_the_same_thing(
+    client: TestClient, db: sessionmaker[Session]
+) -> None:
+    kosovo: list[tuple[str, str]] = [("Kosovës", "location"), ("Prishtinë", "location")]
+    with db() as s, s.begin():
+        far = one_story(s, "Mitrovicë, banorët nuk e duan inceneratorin")
+        me = one_story(s, WASTE, entities=kosovo)
+        # shares both names, nothing else: it was the first suggestion before
+        fines = one_story(s, "Gjobat e parkimit në Prishtinë rriten", entities=kosovo)
+        # other word forms, no name in common; the closer one leads although it is the older story
+        close = one_story(
+            s,
+            "Kompania austriake e fitoi tenderin për inceneratorin e Mitrovicës",
+            at=NOW - timedelta(hours=30),
+            outlets=("majtas", "tirana"),
+        )
+    assert related_to(client, me) == [close, far]
+    assert me in related_to(client, far)
+    assert related_to(client, fines) == []
+    detail = client.get(f"/api/v1/stories/{me}").json()
+    assert [(r["source_count"], r["article_count"]) for r in detail["related"]] == [(2, 2), (1, 1)]
+
+
+def test_related_stories_are_near_in_time_and_visible(
+    client: TestClient, db: sessionmaker[Session]
+) -> None:
+    def at(hours: int) -> datetime:
+        return NOW - timedelta(days=5) + timedelta(hours=hours)
+
+    title = "Banorët kundër inceneratorit të Mitrovicës"
+    with db() as s, s.begin():
+        me = one_story(s, WASTE, at=at(0))
+        before, after = one_story(s, title, at=at(-71)), one_story(s, title + " sot", at=at(71))
+        one_story(s, title + " dje", at=at(-73))
+        one_story(s, title + " nesër", at=at(73))
+        hidden = one_story(s, title + " tani", at=at(1))
+        s.execute(update(Article).where(Article.story_id == hidden).values(is_hidden=True))
+    assert set(related_to(client, me)) == {before, after}
+
+
+def test_a_person_in_common_is_not_a_relation(
+    client: TestClient, db: sessionmaker[Session]
+) -> None:
+    person: list[tuple[str, str]] = [("Blerim Gurësi", "person"), ("Gurësi", "person")]
+    with db() as s, s.begin():
+        me = one_story(s, "Blerim Gurësi zgjidhet në krye të doganave", entities=person)
+        one_story(s, "Blerim Gurësi e viziton panairin e librit", entities=person)
+        same = one_story(s, "Doganat me drejtor të ri, zgjidhet Blerim Gurësi", entities=person)
+    assert related_to(client, me) == [same]
+
+
+def test_the_opening_lines_count_and_stay_on_the_server(
+    client: TestClient, db: sessionmaker[Session]
+) -> None:
+    opening = "Fabrika austriake e djegies së mbeturinave ngrihet pranë lumit Ibër"
+    with db() as s, s.begin():
+        me = one_story(s, "Inceneratori nis nga puna", excerpt=opening)
+        told = one_story(s, "Ankesa e parë për inceneratorin", excerpt=opening)
+        one_story(s, "Një incenerator hapet në Danimarkë")  # one word in common
+    assert related_to(client, me) == [told]
+    assert "djegies" not in client.get(f"/api/v1/stories/{me}").text
+
+
+def test_six_related_stories_at_most_and_none_without_telling_words(
+    client: TestClient, db: sessionmaker[Session]
+) -> None:
+    with db() as s, s.begin():
+        me = one_story(s, WASTE)
+        for i in range(8):
+            one_story(
+                s, f"Inceneratori i Mitrovicës, tenderi numër {i}", at=NOW - timedelta(hours=i)
+            )
+        dull = one_story(s, "Policia arreston tre persona")
+        one_story(s, "Policia arreston tre persona sot", at=NOW - timedelta(hours=1))
+    assert len(related_to(client, me)) == 6
+    assert related_to(client, dull) == []
+
+
+def test_a_common_word_does_not_crowd_out_the_closest_story(
+    client: TestClient, db: sessionmaker[Session]
+) -> None:
+    """Only ``RELATED_POOL`` stories are compared: those that share the most telling words."""
+    with db() as s, s.begin():
+        me = one_story(s, "Energjia nga era: Selaci merr licencën")
+        close = one_story(s, "Licenca për Selacin, energjia nga era", at=NOW - timedelta(hours=60))
+        for i in range(RELATED_POOL + 5):
+            one_story(s, f"Energjia dhe tema numër {i}", at=NOW - timedelta(minutes=i))
+    assert related_to(client, me)[0] == close

@@ -1677,7 +1677,7 @@ export interface components {
             topics: components["schemas"]["TopicArticles"][];
             /**
              * Related
-             * @description Stories within 3 days sharing 2+ names
+             * @description Up to 6 stories within 3 days about the same thing, compared by the words of their headlines and opening lines, the closest first; empty when none is close enough
              */
             related: components["schemas"]["StorySummary"][];
             /** Topic Name Sq */

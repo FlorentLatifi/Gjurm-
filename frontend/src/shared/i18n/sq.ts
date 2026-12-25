@@ -280,8 +280,8 @@ export const sq: Record<string, string> = {
   Timeline: "Kronologjia",
   "Who reported it, and when — each mark is one report.": "Kush e raportoi dhe kur — çdo shenjë është një raportim.",
   "Related stories": "Lajme të ngjashme",
-  "Stories within three days that name the same people, organisations or places.":
-    "Lajme brenda tri ditëve që përmendin të njëjtët persona, organizata ose vende.",
+  "From the three days before and after, matched by the words of their headlines and opening lines. A match can be wrong.":
+    "Nga tri ditët para dhe pas, të gjetura sipas fjalëve në tituj dhe në hyrje. Ndonjë prej tyre mund të mos ketë lidhje.",
   Outlets: "Mediat",
   Tone: "Toni",
   "Ratings are editorial and belong to the outlet, not to the article.":
