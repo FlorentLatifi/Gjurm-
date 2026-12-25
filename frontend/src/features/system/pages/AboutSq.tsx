@@ -102,6 +102,11 @@ export function AboutSq({ topics, status }: AboutProps) {
           një lajm pret për një faqe tjetër sa kohë që dy lajme të ngjashme janë mbi të. Ngjashmëria
           gjykohet nga fjalët dhe mund të jetë e gabuar. Asnjë lajm nuk hiqet, dhe “Më të rejat”,
           temat e kërkimet nuk rirenditen kurrë.</li>
+        <li><strong>Lajmet e ngjashme</strong> nën një lajm janë deri në gjashtë nga tri ditët para dhe
+          pas tij, të gjetura sipas fjalëve në tituj dhe në hyrje. Fjalët e rralla peshojnë më shumë se
+          fjalët e zakonshme të lajmeve, dhe vetëm emri i një personi nuk mjafton. Në një kontroll me
+          70 lajme të vërteta, 53 nga 64 sugjerimet kishin lidhje me lajmin. Kur asnjë lajm nuk është
+          mjaft i afërt, nuk shfaqet asnjë.</li>
         <li><strong>Pikë e verbër</strong>: të paktën 3 media të vlerësuara e raportuan lajmin, 60% ose
           më shumë prej tyre nga njëra anë dhe jo më shumë se 15% nga ana tjetër — ose lajmi ka të bëjë
           me një shtet (të përmendur në të paktën gjysmën e artikujve të analizuar) mediat e të cilit

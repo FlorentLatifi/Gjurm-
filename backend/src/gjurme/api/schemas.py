@@ -481,7 +481,10 @@ class StoryDetail(StorySummary):
     articles: list[StoryArticle]
     entities: list[EntityArticles]
     topics: list[TopicArticles]
-    related: list[StorySummary] = Field(description="Stories within 3 days sharing 2+ names")
+    related: list[StorySummary] = Field(
+        description="Up to 6 stories within 3 days about the same thing, compared by the words of "
+        "their headlines and opening lines, the closest first; empty when none is close enough"
+    )
 
 
 class Blindspots(WithMethod):

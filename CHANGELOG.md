@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (related stories, 2026-12-25)
+- **Related stories are about the same thing** ([ADR-042](docs/DECISIONS.md#adr-042-related-stories-share-telling-words-not-names)). Two shared names were enough before, so "Kosovës" and "Prishtinë" led from a drug arrest to parking fines. The words of the headlines and opening lines decide now; rare ones weigh more, and a person's name alone is not enough. In a blind check of 70 real stories 83 % of the suggestions were related instead of 29 %, and 26 stories had a related one instead of 17. When nothing is close enough, the section is not shown. The story page and the method page say how it works.
+- API: `related` on `/stories/{id}` holds up to 6 stories, the closest first.
+
 ### Changed (front page, 2026-12-24)
 - **One event may not fill the front page** ([ADR-041](docs/DECISIONS.md#adr-041-one-event-may-not-fill-the-front-page)). On 16 December ten of the top 20 stories came from one session of Kosovo's Assembly. A story now waits for a later page while two stories like it stand above it, but only when an event floods the page. On the real front pages of three flooded days the most from one event falls from 10 to 5, 6 to 4 and 5 to 2; the lead stays, no story is lost, and the top 20 of the 17 other moments checked is unchanged. "Latest", topics, searches and ranges over 7 days are never reordered. The method page explains it.
 
