@@ -26,6 +26,7 @@ on:
       - "backend/src/gjurme/sources/**"
       - "backend/src/gjurme/ingestion/**"
       - "backend/src/gjurme/enrichment/providers.py"
+      - "backend/src/gjurme/enrichment/topic_rules.py"
       - "backend/src/gjurme/stories/**"
       - ".github/workflows/sources.yml"
 

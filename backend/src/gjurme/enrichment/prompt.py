@@ -122,16 +122,23 @@ class ArticleInput:
     published: date
     title: str
     excerpt: str | None
+    # The outlet's own filing, for the keyword rules only (enrichment/topic_rules.py). A model
+    # never gets it: that would be a prompt change.
+    url: str = ""
+    categories: tuple[str, ...] = ()
 
 
-def render_user_message(article: ArticleInput) -> str:
+def render_user_message(article: ArticleInput, *, for_rules: bool = False) -> str:
     excerpt = escape(article.excerpt, quote=False) if article.excerpt else "(no excerpt)"
+    filed = [f"<url>{escape(article.url, quote=False)}</url>\n"] if article.url else []
+    filed += [f"<category>{escape(c, quote=False)}</category>\n" for c in article.categories]
     return (
         "<article>\n"
         f"<source>{escape(article.source_name, quote=False)}</source>\n"
         f"<published>{article.published.isoformat()}</published>\n"
         f"<headline>{escape(article.title, quote=False)}</headline>\n"
         f"<excerpt>{excerpt}</excerpt>\n"
+        f"{''.join(filed) if for_rules else ''}"
         "</article>"
     )
 

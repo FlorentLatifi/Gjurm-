@@ -53,11 +53,11 @@ log = logging.getLogger("gjurme.api")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 DESCRIPTION = """
-**GJURMË** — AI-powered intelligence on Albanian & Balkan news.
+**GJURMË** — who reports what in Albanian & Balkan news.
 
 Public, read-only endpoints expose *metadata and derived analysis only* (headline, source, time,
-AI-assigned topics, entities, tone and a one-sentence English summary) and always link to the
-original article. Admin endpoints require a Bearer token.
+topics, entities and tone from an AI model or from keyword rules, and a one-sentence AI summary)
+and always link to the original article. Admin endpoints require a Bearer token.
 
 Dates are local calendar days in Europe/Tirane. Rate limits apply per client IP.
 """

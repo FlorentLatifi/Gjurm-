@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from gjurme.analytics import stories as st
@@ -20,7 +20,7 @@ from gjurme.analytics.stories import RELATED_POOL, FollowedOutlet, followed_on
 from gjurme.api.app import create_app
 from gjurme.api.routers import share
 from gjurme.config import Settings
-from gjurme.db.models import Article, Source, Story, Topic
+from gjurme.db.models import Article, ArticleTopic, Source, Story, Topic
 from gjurme.enrichment.schema import EnrichmentOutput
 from gjurme.enrichment.service import apply_output
 from gjurme.ingestion.normalize import normalize_key, sha256_hex
@@ -37,6 +37,7 @@ from gjurme.stories.clustering import (
 from gjurme.stories.evaluation import dumps, export_sample, load_sample, predict, score
 from gjurme.stories.review import review_report
 from gjurme.stories.row_cache import RowCache
+from gjurme.taxonomy import TOPIC_BY_SLUG
 from tests.integration.helpers import add_source
 
 pytestmark = pytest.mark.integration
@@ -776,8 +777,10 @@ def test_story_sample_exports_derived_data_and_scores_like_the_stored_stories(
     with db() as s:
         cluster_pending(s, settings)
     with db() as s:
+        s.execute(update(Article).values(feed_categories=["Politikë"]))
         sample = export_sample(s, hours=48)
     articles = sample["articles"]
+    assert all(a["categories"] == ["Politikë"] for a in articles)
     assert [a["id"] for a in articles] == list(range(1, len(articles) + 1))
     budget = [a for a in articles if a["title"] == "Buxheti 2027 kalon në Kuvend me 61 vota"]
     assert len(budget) == 1
@@ -1194,6 +1197,35 @@ def test_search_engines_read_what_the_app_shows(
         )
     unsafe = client.get(f"/api/share/search/stories/{story_id}").text
     assert "javascript:" not in unsafe and escape_attr(story["title"]) in unsafe
+
+
+def test_an_unknown_topic_is_left_out_as_in_the_app(
+    client: TestClient, db: sessionmaker[Session], clustered: dict[str, Any]
+) -> None:
+    """The keyword rules' "other" means "not sure" (ADR-046)."""
+    story_id = clustered["budget_story"]
+    assert "/topics/" in client.get(f"/api/share/search/stories/{story_id}").text
+    other = TOPIC_BY_SLUG["other"].id
+    with db() as s, s.begin():
+        s.execute(update(Story).where(Story.id == story_id).values(primary_topic_id=other))
+        ids = s.scalars(select(Article.id).where(Article.story_id == story_id)).all()
+        s.execute(delete(ArticleTopic).where(ArticleTopic.article_id.in_(ids)))
+        s.execute(
+            update(Article).where(Article.story_id == story_id).values(primary_topic_id=other)
+        )
+        for art in s.scalars(select(Article).where(Article.story_id == story_id)):
+            s.add(
+                ArticleTopic(
+                    article_id=art.id,
+                    topic_id=other,
+                    is_primary=True,
+                    published_date=art.published_date,
+                )
+            )
+    client.app.state.cache.clear()  # type: ignore[attr-defined]
+    page = client.get(f"/api/share/search/stories/{story_id}").text
+    assert "Kush e raportoi" in page and "/topics/other" not in page and "Tjetër" not in page
+    assert len(breadcrumbs(page)) == 2
 
 
 def test_the_crawlers_page_labels_a_summary_as_the_app_does() -> None:

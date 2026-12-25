@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GJURMË API",
-    "description": "\n**GJURMË** — AI-powered intelligence on Albanian & Balkan news.\n\nPublic, read-only endpoints expose *metadata and derived analysis only* (headline, source, time,\nAI-assigned topics, entities, tone and a one-sentence English summary) and always link to the\noriginal article. Admin endpoints require a Bearer token.\n\nDates are local calendar days in Europe/Tirane. Rate limits apply per client IP.\n",
+    "description": "\n**GJURMË** — who reports what in Albanian & Balkan news.\n\nPublic, read-only endpoints expose *metadata and derived analysis only* (headline, source, time,\ntopics, entities and tone from an AI model or from keyword rules, and a one-sentence AI summary)\nand always link to the original article. Admin endpoints require a Bearer token.\n\nDates are local calendar days in Europe/Tirane. Rate limits apply per client IP.\n",
     "contact": {
       "name": "GJURMË",
       "url": "https://github.com/FlorentLatifi/Gjurm-"
@@ -2183,7 +2183,7 @@
         "tags": [
           "articles"
         ],
-        "summary": "Search and filter articles (metadata + AI analysis, links to originals)",
+        "summary": "Search and filter articles (metadata + analysis, links to originals)",
         "operationId": "list_articles_api_v1_articles_get",
         "parameters": [
           {

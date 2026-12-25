@@ -167,6 +167,7 @@ def _story_body(story: dict[str, Any], base: str, tz: ZoneInfo) -> str:
     tags = [
         _link(f"{base}/topics/{t['slug']}", _TOPIC_NAMES.get(t["slug"], t["name_en"]))
         for t in story["topics"]
+        if t["slug"] != "other"  # says nothing about the story, and the app leaves it out too
     ] + [_link(f"{base}/entities/{e['id']}", e["name"]) for e in story["entities"]]
     related = "\n".join(
         "<li>" + _link(f"{base}/stories/{r['id']}", r["title"], lang=r["language"]) + "</li>"
@@ -205,7 +206,8 @@ def _story_page(
     # a merged story's address names the story it joined
     url = f"{base}/stories/{story['id']}"
     steps = [(f"{base}/", "GJURMË")]
-    if topic := _TOPIC_NAMES.get(story.get("topic_slug") or ""):
+    topic = _TOPIC_NAMES.get(story.get("topic_slug") or "")
+    if topic and story["topic_slug"] != "other":
         steps.append((f"{base}/topics/{story['topic_slug']}", topic))
     return _page(
         title=f"{story['title']} · GJURMË",

@@ -115,6 +115,12 @@ describe("ArticleList", () => {
     expect(screen.getByRole("link", { name: "Politics & Government" })).toHaveAttribute("href", "/topics/politics");
   });
 
+  it("shows no topic when none is known, instead of “Other”", () => {
+    wrap(<ArticleList items={[article({ topic_slug: "other", topic_name: "Other", topic_name_sq: "Tjetër" })]} filters={NO_FILTERS} />);
+    expect(screen.getByRole("link", { name: /^Kuvendi miraton buxhetin/ })).toBeInTheDocument();
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
   it("never renders dangerous URLs as links and never interprets markup", () => {
     wrap(<ArticleList items={[article({ url: "javascript:alert(1)", title: "<img src=x onerror=alert(1)>" })]} filters={NO_FILTERS} />);
     expect(screen.queryByRole("link", { name: /^<img/ })).not.toBeInTheDocument();
@@ -217,6 +223,6 @@ describe("Analysis disclosure banner", () => {
     serve(status({ mode: "ai", rule_based_share: 0, model: "claude-sonnet-5", front_page: noFront }));
     wrap(<Shell />);
     await screen.findAllByText(/updated/i);
-    expect(screen.queryByText(/keyword rules/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Rule-based analysis.")).not.toBeInTheDocument();
   });
 });

@@ -48,7 +48,7 @@ export default function OverviewPage() {
         <div>
           <h1>{t("What the news is talking about")}</h1>
           <p>
-            {t("Albanian-language and regional outlets, read every 30 minutes and analysed by AI.")}
+            {t("Albanian-language and regional outlets, read every 30 minutes and analysed automatically.")}
             {rangeText && <> {t("Showing {range}.", { range: rangeText })}</>}
           </p>
         </div>
@@ -129,7 +129,7 @@ export default function OverviewPage() {
         </Card>
         <Card title={t("Tone of coverage")} question={t("How much of the news is negative, neutral or positive?")}
           query={sentiment} empty={!sentiment.data?.series.some((d) => d.negative + d.neutral + d.positive > 0)}
-          method={t("Tone is judged by the AI for each article (see Methodology). Share of articles per day.")}
+          method={t("Tone is judged for each article by an AI model or by keyword rules (see Methodology). Share of articles per day.")}
           table={() => (
             <table>
               <caption>{t("Articles by tone per day")}</caption>

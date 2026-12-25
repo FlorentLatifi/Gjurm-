@@ -26,7 +26,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -84,6 +84,7 @@ from gjurme.enrichment.schema import (
     parse_output,
     split_batch,
 )
+from gjurme.enrichment.topic_rules import RULES_VERSION
 from gjurme.ingestion.normalize import normalize_key
 from gjurme.runtime_settings import enrichment_paused
 from gjurme.taxonomy import TOPIC_BY_SLUG
@@ -344,6 +345,7 @@ def load_queue(
         (Article.id == func.coalesce(shown_rep, earliest), 0),
         else_=1,
     ).label("tier")
+    by_the_rules = model == FakeProvider.model
     query = (
         select(
             Article.id,
@@ -354,6 +356,7 @@ def load_queue(
             Article.excerpt,
             Article.published_date,
             Source.name,
+            *((Article.url, Article.feed_categories) if by_the_rules else ()),
         )
         .join(Source, Source.id == Article.source_id)
         .outerjoin(Story, Story.id == Article.story_id)
@@ -387,12 +390,18 @@ def load_queue(
         art = ArticleInput(
             source_name=row.name, published=row.published_date, title=row.title, excerpt=row.excerpt
         )
+        key = model
+        if by_the_rules:
+            # They read how the outlet filed the article, so a copy at another outlet is another
+            # input; and a changed rule must not reuse an earlier rule's answer.
+            art = replace(art, url=row.url, categories=tuple(row.feed_categories))
+            key = "\n".join((model, RULES_VERSION, art.url, *art.categories))
         items.append(
             QueueItem(
                 row.id,
                 row.enrichment_attempts,
                 art,
-                input_hash(art, model),
+                input_hash(art, key),
                 upgrade=article_ids is None and bool(row.upgrade),
                 front_page=article_ids is None and row.tier < 2,
             )
@@ -453,7 +462,7 @@ class ResultCache:
 # Call (worker thread — no DB access)
 # ---------------------------------------------------------------------------------------------
 def call_llm(provider: LLMProvider, item: QueueItem, estimate: Decimal) -> CallOutcome:
-    user = render_user_message(item.article)
+    user = render_user_message(item.article, for_rules=provider.name == FakeProvider.name)
     try:
         result = provider.complete(SYSTEM_PROMPT, user, OUTPUT_JSON_SCHEMA)
     except LLMError as exc:

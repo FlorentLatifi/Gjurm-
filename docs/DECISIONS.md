@@ -441,3 +441,28 @@ The shared answers are byte for byte the computed ones, headers included.
 - Article and name pages keep the general title until their scripts run; they are not in the sitemap.
 - Three lists of crawler names are kept equal in `vercel.json` and the Caddyfile by a test. An unknown crawler gets the app, as before.
 - A new outlet needs `python -m gjurme.site_lists` once, or its page is a 404; CI says so.
+
+## ADR-046: Topics from evidence, or none
+**Context.** The keyword rules ([ADR-019](#adr-019-free-models-through-an-openai-compatible-provider), free mode) label every article the free models have no quota for: about two in three on 17 December. Their topic was the first list with a match, in a fixed order, with crime near the top: "polici" in an excerpt was enough. On 59 real headlines they found the main topic of 26, and 10 stood under a topic no reader would accept. The footer credited all of it to AI.
+**Decision.**
+- **Evidence is added up** (`enrichment/topic_rules.py`): how the outlet itself filed the article (its section in the address, the feed's categories), words that name a topic (3 points) or only point to it (1), pairs of words ("Serbi" with "Kosov"). The headline counts double, the whole excerpt at most 5 points, and 2 for politics, society and world news, which every excerpt mentions.
+- **No topic instead of a guess.** Below 4 points the answer is `other`. The site shows no label for `other`, on cards, lists, story pages and the crawlers' pages: for the rules it means "not sure".
+- **A story takes its topic from the articles a model has read**, whatever the number of the rules' votes; without one, from the rules' majority without `other`. A tie goes to the topic reported first.
+- **The texts name both methods.** Footer, lists and the method page say that topics, tone and names come from an AI model or from keyword rules; a test fails when a text credits AI alone.
+- **`gjurme topics-relabel` applies changed rules to stored articles** (report first), or the topic trends would show a jump on the day of the change. A model's topics are never touched.
+- The prompt and the taxonomy did not change. A model still does not see the address or the categories.
+
+**Measured** on real headlines labelled by hand before any answer was seen (`tests/fixtures/topics/headlines.json`). The rules were committed before each blind set was drawn:
+
+| | headlines | main topic right | under a wrong topic | no topic |
+|---|---|---|---|---|
+| Blind set 1, first version (e71c7ba) | 162 | 47.5 % → 65.4 % | 10.5 % → 5.6 % | 21.6 % → 16.0 % |
+| **Blind set 2, this version (fe7dbc0)** | 118 | **48.3 % → 64.4 %** (56–73) | **15.3 % → 5.9 %** | 26.3 % → 15.3 % |
+| Practice set (the rules were written with it) | 294 | 53.1 % → 73.5 % | 16.7 % → 5.4 % | 13.6 % → 8.2 % |
+| The operator's 20 labels | 20 | 30 % → 30 % | | |
+
+On blind set 2 the change repaired 22 headlines and broke 3 (sign test p = 0.0002). 6 points of the 16 come from the outlets' own sections and categories.
+
+**Limits.** The labels are the coding assistant's, not the operator's, and nobody has checked them. 110 of the 118 headlines of set 2 come from five outlets, because only they had published enough unseen ones. On the operator's own 20 labels (partner sites' essays and fact-checks, longer texts) the rules are no better than before, while Gemini has 60 %: that is why a model's word decides a story's topic.
+**Alternatives.** *A small classifier trained on the models' answers*: it would copy their mistakes, and it cannot be read or corrected by hand; worth another look with the 150 labels. *A local model on GitHub's runner*: 40 % on the operator's labels, 35 s an article. *A paid model*: about the only way to a much better figure, but not free.
+**Consequences.** More articles have no topic label than a reader may expect (about one in six of those the rules read); they are in every list, but not on a topic page. New names and sports teams have to be added to the lists. A changed rule needs a higher `RULES_VERSION`, the scores of `tests/unit/test_topic_rules.py` before and after, and a freshly drawn set for an honest figure.

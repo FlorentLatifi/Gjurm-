@@ -351,7 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search and filter articles (metadata + AI analysis, links to originals) */
+        /** Search and filter articles (metadata + analysis, links to originals) */
         get: operations["list_articles_api_v1_articles_get"];
         put?: never;
         post?: never;

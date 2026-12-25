@@ -9,7 +9,7 @@ import { storyQuery } from "./api";
 import { COVER_SIZES, outletSizes } from "./photoSizes";
 import { coverageCounts, StoryCoverage } from "./StoryCoverage";
 import "./stories.css";
-import { localName, t, tn } from "@/shared/i18n";
+import { t, tn, topicName } from "@/shared/i18n";
 
 export function BlindspotBadges({ story }: { story: StorySummary }) {
   return (
@@ -79,13 +79,14 @@ export function StoryCard({
   // A story can be listed twice on one page (the lead and its section), so the heading id is per card.
   const titleId = useId();
   const summary = summaryFor(story);
+  const topic = topicName(story);
   return (
     <article
       className={`story-card ${compact ? "story-card--compact" : ""} ${lead ? "story-card--lead" : ""}`}
       aria-labelledby={titleId}
     >
       <div className="story-card__top">
-        {story.topic_name && <span className="kicker">{localName(story.topic_name, story.topic_name_sq)}</span>}
+        {topic && <span className="kicker">{topic}</span>}
         {!compact && <time dateTime={story.last_published_at}>{t("Updated {when}", { when: formatRelative(story.last_published_at) })}</time>}
       </div>
       <h3 className="story-card__title" id={titleId} lang={story.language}>
@@ -138,16 +139,12 @@ export function Cover({ story, className = "", sizes }: { story: StorySummary; c
   );
 }
 
-function topicOf(story: StorySummary): string | null {
-  return story.topic_name ? localName(story.topic_name, story.topic_name_sq) : null;
-}
-
 /** The lead story: the headline across the column, its summary and coverage beside its photo. */
 export function HeroStory({ story, lens }: { story: StorySummary; lens: Lens }) {
   const prefetch = usePrefetchStory(story.id);
   const titleId = useId();
   const summary = summaryFor(story);
-  const topic = topicOf(story);
+  const topic = topicName(story);
   return (
     <article className="story-card story-hero" aria-labelledby={titleId}>
       <p className="story-hero__kicker">
@@ -177,7 +174,7 @@ export function HeroStory({ story, lens }: { story: StorySummary; lens: Lens }) 
 export function StoryRow({ story, lens }: { story: StorySummary; lens: Lens }) {
   const prefetch = usePrefetchStory(story.id);
   const titleId = useId();
-  const topic = topicOf(story);
+  const topic = topicName(story);
   return (
     <article className="story-card story-row" aria-labelledby={titleId}>
       <div className="story-row__head">

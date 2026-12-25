@@ -115,6 +115,14 @@ describe("CoverageBar", () => {
 });
 
 describe("StoryCard", () => {
+  it("names the topic, and none when it is not known", () => {
+    const { unmount } = wrap(<StoryCard story={story} lens="perspective" />);
+    expect(screen.getByText("Economy & Business")).toBeInTheDocument();
+    unmount();
+    wrap(<StoryCard story={{ ...story, topic_slug: "other", topic_name: "Other", topic_name_sq: "Tjetër" }} lens="perspective" />);
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
   it("links to the story page and shows outlets, first report and blindspots", () => {
     wrap(<StoryCard story={story} lens="perspective" />);
     expect(screen.getByRole("link", { name: story.title })).toHaveAttribute("href", "/stories/7");
