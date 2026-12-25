@@ -84,7 +84,7 @@ def test_one_address_leaves_the_others_their_pages(
 
 
 def test_an_ordinary_day_is_not_limited(db: sessionmaker[Session]) -> None:
-    month = sim.simulate(db, sim.together(sim.front_page(), sim.readers(60)), 6)
+    month = sim.simulate(db, sim.together(sim.front_page(), sim.readers(80)), 6)
     assert set(month.answers) == {"front", "reader"}  # nobody had to wait
     assert month.share_served("reader") == 1
 

@@ -49,7 +49,7 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: false
-      - run: uv sync --frozen --extra mcp # the MCP server and its tests
+      - run: uv sync --frozen --extra mcp --extra vercel # the MCP server, Vercel's cache client, their tests
       - name: Lint (ruff, incl. bandit security rules)
         run: uv run ruff check src tests
       - name: Format

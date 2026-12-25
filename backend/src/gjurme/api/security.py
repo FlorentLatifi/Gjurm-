@@ -207,6 +207,17 @@ class TTLCache:
             flight.done.set()
         return flight.value
 
+    def has(self, key: str) -> bool:
+        """Whether ``key`` can be answered without computing it."""
+        with self._lock:
+            entry = self._data.get(key)
+            return entry is not None and entry[0] > time.monotonic()
+
+    def put(self, key: str, value: Any, ttl: float) -> None:
+        with self._lock:
+            self._data[key] = (time.monotonic() + ttl, value)
+            self._data.move_to_end(key)
+
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
