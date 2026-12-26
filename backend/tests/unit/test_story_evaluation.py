@@ -21,6 +21,8 @@ from gjurme.stories.evaluation import (
     relation,
     score,
 )
+from gjurme.stories.fit import fit_weights
+from gjurme.stories.pairs import WEIGHTS
 from gjurme.stories.similarity import EXCERPT_MAX_WORDS, STOPWORDS, content_words
 
 SAMPLES = Path(__file__).parents[1] / "fixtures" / "stories"
@@ -50,18 +52,20 @@ def test_relation_of_labels() -> None:
 def test_score_counts_pairs_and_events() -> None:
     articles = [
         _a(1, "x"),
-        _a(2, "x"),
+        _a(2, "x", outlet="b"),
         _a(3, "x"),  # split from 1 and 2
         _a(4, "y/a"),
-        _a(5, "y/b"),  # related to 4, merged with it: not scored
+        _a(5, "y/b", outlet="b"),  # related to 4, merged with it: not scored
         _a(6, None),  # merged into x: wrong
+        _a(7, "z"),  # one outlet's two reports, split: no comparison is lost
+        _a(8, "z"),
     ]
-    s = score(articles, {1: 10, 2: 10, 6: 10, 3: 11, 4: 12, 5: 12})
-    assert (s.true_pairs, s.false_pairs, s.missed_pairs, s.related_pairs) == (1, 2, 2, 1)
+    s = score(articles, {1: 10, 2: 10, 6: 10, 3: 11, 4: 12, 5: 12, 7: 13, 8: 14})
+    assert (s.true_pairs, s.false_pairs, s.missed_pairs, s.related_pairs) == (1, 2, 3, 1)
     assert s.precision == pytest.approx(1 / 3)
-    assert s.recall == pytest.approx(1 / 3)
+    assert s.recall == pytest.approx(1 / 4)
     assert (s.stories, s.mixed_stories, s.events, s.split_events) == (2, 1, 1, 1)
-    assert {(a.id, b.id) for a, b in s.missed} == {(1, 3), (2, 3)}
+    assert {(a.id, b.id) for a, b in s.missed} == {(1, 3), (2, 3), (7, 8)}
     # nothing to score counts as perfect, not as zero
     empty = score([_a(1, None)], {1: 1})
     assert empty.precision == empty.recall == 1.0
@@ -137,10 +141,18 @@ def test_live_samples_hold_derived_data_only() -> None:
 
 
 def test_live_sample_scores_with_the_default_settings() -> None:
-    """The measured quality of the defaults on real news; a change that lowers it must say why
-    in docs/DECISIONS.md (ADR-020) and update these numbers."""
+    """The measured quality of the defaults on the days they were fitted on; a change that
+    lowers it must say why in docs/DECISIONS.md (ADR-047) and update these numbers."""
     s = evaluate(load_samples([SAMPLES]), _defaults())
-    # 2026-11-17: precision 0.994, recall 0.756 (before the measurement: 0.992 and 0.602)
-    assert s.precision >= 0.99
-    assert s.recall >= 0.74
-    assert s.mixed_stories <= 2
+    # precision 0.988, recall 0.853, 5 of 281 stories mixed, 46 of 308 events split
+    # (the rule before ADR-047: 0.981, 0.744, 6 of 268 and 72 of 308)
+    assert s.precision >= 0.985
+    assert s.recall >= 0.84
+    assert s.mixed_stories <= 5
+    assert s.split_events <= 50
+
+
+def test_the_weights_are_the_ones_the_labelled_days_give() -> None:
+    fitted = fit_weights(load_samples([SAMPLES]), idf_power=_defaults().idf_power)
+    assert fitted.base == pytest.approx(WEIGHTS.base, abs=0.1)
+    assert list(fitted.signals) == pytest.approx(list(WEIGHTS.signals), abs=0.1)

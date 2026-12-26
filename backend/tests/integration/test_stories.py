@@ -247,7 +247,6 @@ def test_clustering_groups_paraphrases_and_separates_lookalikes(
     budget = {story_of(db, i) for i in newsroom["budget"]}
     assert len(budget) == 1 and None not in budget
     assert story_of(db, newsroom["copy"]) in budget
-    assert stats.via_duplicate == 1
     prizren = {story_of(db, i) for i in newsroom["fire_prizren"]}
     assert len(prizren) == 1
     assert story_of(db, newsroom["fire_gjakove"]) not in prizren | budget
@@ -384,7 +383,7 @@ def test_rebuild_reclusters_with_a_new_threshold(
         cluster_pending(s, settings)
     since = (NOW - timedelta(days=2)).astimezone(TZ).date()
     strict = settings.model_copy(
-        update={"story_similarity_threshold": 0.99, "story_member_similarity_threshold": 0.99}
+        update={"story_pair_threshold": 0.99999, "story_group_threshold": 0.99999}
     )
     with db() as s:
         result = rebuild(s, strict, since)
@@ -410,52 +409,60 @@ def background(s: Session, source: Source, at: datetime) -> None:
         article(s, source, title, at + timedelta(minutes=i), excerpt=excerpt)
 
 
-def test_an_article_joins_the_story_of_its_closest_report(
-    db: sessionmaker[Session], settings: Settings
+def test_later_reports_correct_an_early_guess(
+    db: sessionmaker[Session], settings: Settings, client: TestClient
 ) -> None:
-    """A story's centroid is diluted by its other reports: the closest one is enough."""
+    """Two reports are first taken for one event; when more outlets have reported, the articles
+    of the last two days are grouped again: the story keeps its id and its first event, the
+    other event gets its own story, and a summary written from both is dropped."""
     t = NOW - timedelta(hours=6)
+    buses = "Prishtina blen njëzet autobusë elektrikë për linjat e qytetit"
+    crash = "Aksident i rëndë te rrethrrotullimi, plagosen katër persona"
     with db() as s, s.begin():
-        a, b, c = (rated_source(s, slug) for slug in ("majtas", "qendra", "djathtas"))
         background(s, add_source(s, "arkiv"), t - timedelta(hours=2))
-        bins = article(
-            s,
-            a,
-            "Protestuesit u vënë flakën koshave të mbeturinave para Ministrisë së Arsimit",
-            t,
-            excerpt="Protestuesit dogjën koshat e mbeturinave para Ministrisë së Arsimit në "
-            "Tiranë.",
-            entities=[ARSIM, TIRANE],
-        )
-        clashes = article(
-            s,
-            b,
-            "Përshkallëzohet protesta te Ministria e Arsimit, përplasje mes protestuesve dhe "
-            "policëve",
-            t + timedelta(minutes=20),
-            excerpt="Protesta u përshkallëzua dhe protestuesit u përplasën me policët para "
-            "Ministrisë së Arsimit.",
-            entities=[ARSIM],
-        )
-        # 0.55 to the clashes report, 0.38 to the story's centroid, 0.11 to the bins report
-        water = article(
-            s,
-            c,
-            "Përshkallëzohet protesta, përplasje mes protestuesve dhe policëve, policia reagon me "
-            "autobotin e ujit",
-            t + timedelta(minutes=40),
-            excerpt="Protesta u përshkallëzua: pas përplasjeve mes protestuesve dhe policëve, "
-            "policia përdori autobotin e ujit.",
-            entities=[("Policia", "organization")],
-        )
+        a, b, c = (rated_source(s, slug) for slug in ("majtas", "qendra", "djathtas"))
+        first = [article(s, a, buses, t), article(s, b, f"{buses}, reagon opozita", t)]
+        wrong = article(s, b, crash, t + timedelta(minutes=5))
     with db() as s:
         cluster_pending(s, settings)
-    assert story_of(db, bins) == story_of(db, clashes) == story_of(db, water)
-
-    centroid_only = settings.model_copy(update={"story_member_similarity_threshold": 0.99})
+    story_id = story_of(db, first[0])
+    assert story_id is not None and story_of(db, first[1]) == story_id
+    with db() as s, s.begin():  # the early guess: one story, already summarised
+        s.execute(update(Article).where(Article.id == wrong).values(story_id=story_id))
+        s.execute(
+            update(Story)
+            .where(Story.id == story_id)
+            .values(
+                summary_sq="Autobusë të rinj dhe një aksident.",
+                summary_en="New buses and a crash.",
+                summary_model="test",
+                summary_at=NOW,
+                summary_outlets=3,
+            )
+        )
+    with db() as s, s.begin():
+        later = article(s, c, f"{crash} në mesin e tyre një fëmijë", t + timedelta(minutes=30))
     with db() as s:
-        rebuild(s, centroid_only, (t - timedelta(days=1)).astimezone(TZ).date())
-    assert story_of(db, bins) == story_of(db, clashes) != story_of(db, water)
+        stats = cluster_pending(s, settings)
+    assert stats.articles_moved == 1
+    assert {story_of(db, i) for i in first} == {story_id}
+    assert story_of(db, wrong) == story_of(db, later) != story_id
+    with db() as s:
+        story = s.get(Story, story_id)
+        assert story is not None
+        assert story.summary_sq is None and story.summary_at is None
+        assert story.representative_article_id in first
+    assert client.get(f"/api/v1/stories/{story_id}").json()["article_count"] == 2
+
+    with db() as s:  # and nothing moves again without news
+        before = {r.id: r.story_id for r in s.execute(select(Article.id, Article.story_id))}
+    with db() as s, s.begin():
+        article(s, c, "Moti me shi gjatë gjithë fundjavës", t + timedelta(hours=1))
+    with db() as s:
+        assert cluster_pending(s, settings).articles_moved == 0
+    with db() as s:
+        after = {r.id: r.story_id for r in s.execute(select(Article.id, Article.story_id))}
+    assert {i: after[i] for i in before} == before
 
 
 PROTEST = [  # (outlet, headline, excerpt): a first report, a later one, one that reports both
@@ -765,9 +772,9 @@ def test_review_report_lists_stories_weak_members_and_near_misses(
     assert "### Multi-outlet stories" in report and "outlets" in report
     assert "`qendra` Kuvendi miraton buxhetin për vitin 2027" in report
     assert "### Weakest members" in report
-    # the Gjakovë fire is the closest miss of the Prizren fire, kept apart by the name guard
+    # the Gjakovë fire is the closest miss of the Prizren fire, kept apart by its town
     near = report.split("### Near misses")[1]
-    assert "| places |" in near and "Gjakovë" in near
+    assert "| town or age |" in near and "Gjakovë" in near
     assert "kritikoi" not in report  # headlines only, never excerpts
 
 

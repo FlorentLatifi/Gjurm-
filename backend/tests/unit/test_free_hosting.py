@@ -387,11 +387,6 @@ def test_the_free_paths_story_settings_default_to_the_codes() -> None:
 
     workflow = (Path(__file__).parents[3] / ".github/workflows/free-hosting.yml").read_text()
     found = dict(re.findall(r"(STORY_\w+): \$\{\{ vars\.\1 \|\| '([^']+)' \}\}", workflow))
-    assert set(found) == {
-        "STORY_SIMILARITY_THRESHOLD",
-        "STORY_MEMBER_SIMILARITY_THRESHOLD",
-        "STORY_MERGE_SIMILARITY_THRESHOLD",
-        "STORY_IDF_POWER",
-    }
+    assert set(found) == {"STORY_PAIR_THRESHOLD", "STORY_GROUP_THRESHOLD", "STORY_IDF_POWER"}
     for name, value in found.items():
         assert float(value) == Settings.model_fields[name.lower()].default, name
