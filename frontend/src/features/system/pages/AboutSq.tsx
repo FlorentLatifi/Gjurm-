@@ -99,10 +99,10 @@ export function AboutSq({ topics, status }: AboutProps) {
         <li>Lajmet e 48 orëve të fundit grupohen sërish në çdo përditësim. Kur vijnë raporte të reja,
           një artikull mund të kalojë te një lajm tjetër.</li>
         <li>Grupimi anon nga mbajtja ndaras: dy ngjarje të ndryshme të bashkuara në një do ta
-          paraqitnin gabim mbulimin. Në një kontroll me 1 229 artikuj të dy ditëve, rreth 3 nga 100
-          lajme me disa media përzienin dy ngjarje, dhe një e treta e ngjarjeve dolën të ndara në dy
-          a më shumë lajme. Prandaj një media që mungon te një lajm mund ta ketë raportuar atë
-          veçmas.</li>
+          paraqitnin gabim mbulimin. Në një kontroll me 1 229 artikuj të dy ditëve, të shënuar nga
+          një asistent AI, rreth 3 nga 100 lajme me disa media përzienin dy ngjarje, dhe një e
+          treta e ngjarjeve dolën të ndara në dy a më shumë lajme. Prandaj një media që mungon te
+          një lajm mund ta ketë raportuar atë veçmas.</li>
         <li><strong>Shiritat e mbulimit</strong> e numërojnë secilën media një herë për lajm dhe i
           ndajnë sipas këndvështrimit, rajonit (ku e ka selinë), pronësisë ose faktualitetit të
           medias. Titulli që shfaqet për një lajm është ai me formulimin më të afërt me të gjithë të
