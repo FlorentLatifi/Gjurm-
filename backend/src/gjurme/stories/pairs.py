@@ -52,7 +52,6 @@ class Signals(NamedTuple):
     contained: float  # how much of one headline the other report contains (the larger share)
     days: float  # time between them, in days
     names: float  # 1: the analyses found different people or names in the two headlines
-    numbers: float  # 1: both headlines give numbers, and none in common
     capitals: float  # 1: both headlines name someone or something, and none in common
 
 
@@ -62,7 +61,7 @@ class Weights(NamedTuple):
 
 
 # `gjurme stories-eval --fit` on the labelled days in tests/fixtures/stories (ADR-047), rounded.
-WEIGHTS = Weights(-6.2, Signals(7.8, 8.7, 4.6, -4.2, -0.8, -0.7, -1.2))
+WEIGHTS = Weights(-6.4, Signals(9.6, 10.0, 3.6, -4.0, -1.3, -0.8))
 
 
 def probability(signals: Signals, weights: Weights) -> float:
@@ -71,15 +70,9 @@ def probability(signals: Signals, weights: Weights) -> float:
 
 
 # ------------------------------------------------------------------------------------------------
-# The words of a headline that are names or numbers
+# Names and ages in a headline
 # ------------------------------------------------------------------------------------------------
 _TITLE_TOKEN = re.compile(r"[^\W_]+|[.!?:“”\"|/–—«»]")  # words, and marks that start a sentence
-# "një" (one) is also the article "a", so it is not a number here.
-_NUMBER_WORDS = {
-    "dy": "2", "tre": "3", "tri": "3", "kater": "4", "pese": "5", "gjashte": "6",
-    "shtate": "7", "tete": "8", "nente": "9", "dhjete": "10",
-}  # fmt: skip
-
 _AGE = re.compile(r"\b(\d{1,3}) vjec")  # in a normalized title: "32-vjeçari", "16 vjeç"
 
 
@@ -136,18 +129,6 @@ def capitalised(titles: Sequence[str]) -> list[frozenset[str]]:
 def headline_ages(title: str) -> frozenset[str]:
     """The ages of people in a headline: "Arrestohet 32-vjeçari"."""
     return frozenset(_AGE.findall(normalize_key(title)))
-
-
-def headline_numbers(title: str) -> frozenset[str]:
-    """The numbers of a headline as digits: "tre të vrarë", "17-vjeçari", "61 vota"."""
-    out: set[str] = set()
-    for w in normalize_key(title).split():
-        digits = re.match(r"\d+", w)
-        if digits:
-            out.add(digits.group())
-        elif w in _NUMBER_WORDS:
-            out.add(_NUMBER_WORDS[w])
-    return frozenset(out)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -217,7 +198,6 @@ class PairScorer:
             d.headline | frozenset(tokens(d.excerpt, max_words=EXCERPT_MAX_WORDS)) for d in docs
         ]
         self._capitals = capitalised([d.title for d in docs])
-        self._numbers = [headline_numbers(d.title) for d in docs]
         self._ages = [headline_ages(d.title) for d in docs]
 
     def _share(self, i: int, j: int) -> float:
@@ -229,14 +209,12 @@ class PairScorer:
     def signals(self, i: int, j: int) -> Signals:
         a, b = self.docs[i], self.docs[j]
         capitals_a, capitals_b = self._capitals[i], self._capitals[j]
-        numbers_a, numbers_b = self._numbers[i], self._numbers[j]
         return Signals(
             words=cosine(self.vectors[i], self.vectors[j]),
             letters=cosine(self._letters[i], self._letters[j]),
             contained=max(self._share(i, j), self._share(j, i)),
             days=abs((self.at[i] - self.at[j]).total_seconds()) / 86400,
             names=float(_different_names(a.names, b.names)),
-            numbers=float(disjoint(numbers_a, numbers_b)),
             capitals=float(
                 bool(capitals_a and capitals_b)
                 and not capitals_a & self._report[j]
@@ -257,7 +235,9 @@ class PairScorer:
                 postings[term].append(j)
             oldest = self.at[j] - STORY_WINDOW
             out.extend(
-                (i, j) for i, dot in dots.items() if dot >= MIN_WORD_COSINE and self.at[i] >= oldest
+                (i, j)
+                for i, dot in sorted(dots.items())
+                if dot >= MIN_WORD_COSINE and self.at[i] >= oldest
             )
         return out
 

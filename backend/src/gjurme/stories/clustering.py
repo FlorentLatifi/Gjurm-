@@ -521,7 +521,8 @@ def _join(groups: dict[int, _Group], params: ClusterParams) -> None:
         a, b = min(a, b), max(a, b)
         x, y = groups[a], groups[b]
         average = x.links[b] / (len(x.members) * len(y.members))
-        margin = average - params.needed(len(x.headlines) * len(y.headlines))
+        # Rounded, so that the order in which scores were added up never decides a tie.
+        margin = round(average - params.needed(len(x.headlines) * len(y.headlines)), 9)
         if margin >= 0 and x.spans_with(y) <= STORY_WINDOW:
             heapq.heappush(offers, (-margin, a, b, x.version, y.version))
 

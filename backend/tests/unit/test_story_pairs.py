@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from gjurme.stories.clustering import ClusterParams, _Row, group
+from gjurme.stories.clustering import STAY, ClusterParams, _Row, group
 from gjurme.stories.pairs import (
     DIFFERENT_EVENT,
     WEIGHTS,
@@ -15,13 +20,13 @@ from gjurme.stories.pairs import (
     capitalised,
     different_places,
     headline_ages,
-    headline_numbers,
     probability,
 )
 from gjurme.stories.similarity import Doc, Names, resolve_names
 
+SAMPLE = Path(__file__).parents[1] / "fixtures" / "stories" / "live-2026-11-17.json"
 T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
-PARAMS = ClusterParams(pair_threshold=0.6, group_threshold=0.4, idf_power=0.5)
+PARAMS = ClusterParams(pair_threshold=0.85, group_threshold=0.5, idf_power=0.5)
 
 BACKGROUND = [
     "Policia arreston dy persona në Ferizaj",
@@ -117,13 +122,10 @@ def test_a_place_counts_for_every_headline_that_contains_it() -> None:
     assert not different_places(a.names, b.names)
 
 
-def test_ages_and_numbers_of_a_headline() -> None:
+def test_ages_in_a_headline() -> None:
     assert headline_ages("Shqiptari 32-vjeçar arrestohet") == {"32"}
     assert headline_ages("Vdes 16 vjeçarja, plagoset 40-vjeçari") == {"16", "40"}
     assert headline_ages("Dënohet me 25 vjet burg") == frozenset()  # a sentence, not an age
-    assert headline_numbers("Tre të vrarë dhe 12 të plagosur") == {"3", "12"}
-    assert headline_numbers("Tërmeti 4.2 ballë") == headline_numbers("4,2 ballë: tërmet")
-    assert headline_numbers("Një i vdekur") == frozenset()  # "një" is also the article "a"
 
 
 def test_capitals_name_people_the_analysis_missed() -> None:
@@ -144,11 +146,11 @@ def test_capitals_name_people_the_analysis_missed() -> None:
 
 
 def test_each_signal_counts_in_the_direction_it_should() -> None:
-    base = Signals(words=0.4, letters=0.4, contained=0.4, days=0.2, names=0, numbers=0, capitals=0)
+    base = Signals(words=0.4, letters=0.4, contained=0.4, days=0.2, names=0, capitals=0)
     start = probability(base, WEIGHTS)
     for more in ("words", "letters", "contained"):
         assert probability(base._replace(**{more: 0.6}), WEIGHTS) > start
-    for more in ("days", "names", "numbers", "capitals"):
+    for more in ("days", "names", "capitals"):
         assert probability(base._replace(**{more: 1.0}), WEIGHTS) < start
 
 
@@ -173,8 +175,8 @@ def _rows(*articles: tuple[str, int, int | None]) -> list[_Row]:
 
 
 def test_copies_of_a_headline_are_not_more_evidence() -> None:
-    assert PARAMS.needed(1) == pytest.approx(0.6)
-    assert PARAMS.needed(4) == PARAMS.needed(40) == pytest.approx(0.4)
+    assert PARAMS.needed(1) == pytest.approx(0.85)
+    assert PARAMS.needed(4) == PARAMS.needed(40) == pytest.approx(0.5)
     assert PARAMS.needed(1) > PARAMS.needed(2) > PARAMS.needed(3) > PARAMS.needed(4)
     # Live, 11 December 2026: two events, copied word for word by two and by three outlets.
     theft = "Arrestohen tre shqiptarë në Itali, dyshohen për vjedhje në 25 banesa"
@@ -211,3 +213,52 @@ def test_a_story_that_reaches_beyond_the_loaded_days_stays_whole() -> None:
     # and nothing joins it more than 48 h after its first article
     late = group(rows, {3}, PARAMS, spans={7: (T0 - timedelta(hours=47), T0)})
     assert late.story_of[3] < 0
+
+
+def _with_threshold(rows: list[_Row], pair_threshold: float) -> dict[int, int]:
+    params = replace(PARAMS, pair_threshold=pair_threshold)
+    return group(rows, {r.id for r in rows}, params).story_of
+
+
+def test_a_borderline_article_stays_where_it_is() -> None:
+    """Word weights shift a little with every run: a pair just under the threshold keeps the
+    story it has, but starts none."""
+    a, b = "Kuvendi miraton buxhetin për vitin 2027", "Ministri mbron buxhetin para deputetëve"
+    background = [(t, 2, None) for t in BACKGROUND]
+    new, together = (
+        _rows((a, 0, None), (b, 1, None), *background),
+        _rows((a, 0, 7), (b, 1, 7), *background),
+    )
+    score = PairScorer(
+        [r.doc for r in new], [r.published_at for r in new], idf_power=PARAMS.idf_power
+    ).score(0, 1)
+    just_missed, clearly_missed = score + STAY / 2, score + STAY * 2
+    assert score > 0 and clearly_missed < 1
+    split = _with_threshold(new, just_missed)
+    assert split[1] != split[2]
+    kept = _with_threshold(together, just_missed)
+    assert kept[1] == kept[2] == 7
+    parted = _with_threshold(together, clearly_missed)
+    assert parted[1] != parted[2]
+
+
+def test_the_grouping_does_not_depend_on_how_python_orders_words() -> None:
+    """Sets of words come out in another order in every process; the stories must not."""
+    script = (
+        "import pathlib, sys\n"
+        "from gjurme.stories.clustering import ClusterParams\n"
+        "from gjurme.stories.evaluation import load_samples, predict\n"
+        "s = load_samples([pathlib.Path(sys.argv[1])])[0]\n"
+        "print(sorted(predict(s, ClusterParams(0.85, 0.5, 0.5)).items()))\n"
+    )
+    runs = {
+        subprocess.run(
+            [sys.executable, "-c", script, str(SAMPLE)],
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for seed in ("1", "2", "3")
+    }
+    assert len(runs) == 1

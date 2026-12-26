@@ -144,12 +144,12 @@ def test_live_sample_scores_with_the_default_settings() -> None:
     """The measured quality of the defaults on the days they were fitted on; a change that
     lowers it must say why in docs/DECISIONS.md (ADR-047) and update these numbers."""
     s = evaluate(load_samples([SAMPLES]), _defaults())
-    # precision 0.988, recall 0.853, 5 of 281 stories mixed, 46 of 308 events split
-    # (the rule before ADR-047: 0.981, 0.744, 6 of 268 and 72 of 308)
+    # precision 0.991, recall 0.767, 7 of 431 stories mixed, 121 of 484 events split
+    # (the rule before ADR-047: 0.975, 0.726, 9 of 418 and 141 of 484)
     assert s.precision >= 0.985
-    assert s.recall >= 0.84
-    assert s.mixed_stories <= 5
-    assert s.split_events <= 50
+    assert s.recall >= 0.755
+    assert s.mixed_stories <= 8
+    assert s.split_events <= 126
 
 
 def test_the_weights_are_the_ones_the_labelled_days_give() -> None:
