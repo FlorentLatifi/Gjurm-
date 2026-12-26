@@ -9,19 +9,13 @@ score lower than different events that share a place name), so clustering uses:
   dropping one Albanian case ending, which merges inflections (Prishtinë/Prishtinës/Prishtinën,
   Kuvendi/Kuvendit, Kurti/Kurtin/Kurtit). Rare words
   (names, places) weigh more than words every headline uses.
-* **A shared event word**: the joining article's *headline* must share a term with the story
-  that is not part of a person's name. A person new to the news has a rare (heavily weighted)
-  name and appears in several unrelated stories at once ("X presents the programme", "X asks
-  for a session"); sharing only that name — or a town named in passing in the excerpt — is not
-  sharing an event.
-* **Guards on the headlines' names and numbers**: when both headlines name specific places, or
-  both carry numbers ("12 të vrarë", "14 për qind"), at least half of the smaller side must be
-  shared; when both name people, at least one. "Aksident në Prizren" and "Aksident në Pejë"
-  share almost every word but are different events; they score *higher* than most real
-  paraphrases, so the guards are never skipped. Near-verbatim copies are linked by dedup layer
-  L4 (``duplicate_of_id``) instead.
+* **The names in a headline**, by type, as the analysis found them: people, specific places and
+  organisations. "Aksident në Prizren" and "Aksident në Pejë" share almost every word but are
+  different events; they score *higher* than most real paraphrases, so names are compared apart
+  from the words.
 
-See docs/DECISIONS.md (ADR-020) for the thresholds and how to review them on real data.
+``pairs.py`` turns these into one score per pair of articles. See docs/DECISIONS.md (ADR-020 for
+the vectors, ADR-047 for the score).
 """
 
 from __future__ import annotations
@@ -125,37 +119,26 @@ def name_stems(names: Iterable[str]) -> frozenset[str]:
 
 @dataclass(frozen=True, slots=True)
 class Names:
-    """Stems of the people, specific places and organisations a headline (or story) names, and
-    its numbers of two or more digits. ``words`` are all the headline's terms: a name the
-    analysis found in one headline counts for another headline that contains it too."""
+    """Stems of the people, specific places and organisations a headline names. ``words`` are all
+    the headline's terms: a name the analysis found in one headline counts for another headline
+    that contains it too."""
 
     people: frozenset[str] = frozenset()
     places: frozenset[str] = frozenset()
     orgs: frozenset[str] = frozenset()
-    numbers: frozenset[str] = frozenset()
     words: frozenset[str] = frozenset()
-
-    def __or__(self, other: Names) -> Names:
-        return Names(
-            self.people | other.people,
-            self.places | other.places,
-            self.orgs | other.orgs,
-            self.numbers | other.numbers,
-            self.words | other.words,
-        )
 
     def seen_in(self, other: Names) -> Names:
         """These names plus those of ``other`` that this headline also contains.
 
         Keyword rules (and models) miss names: one analysis of "Nga Maroviq te Radoiçiq" finds
-        only Maroviq, another of "Nga Maroviq te Milan Radoiçiq" only Radoiçiq, and the person
-        guard would keep the two headlines apart although both name both men.
+        only Maroviq, another of "Nga Maroviq te Milan Radoiçiq" only Radoiçiq, and the two
+        headlines would seem to name different people although both name both men.
         """
         return Names(
             self.people | (other.people & self.words),
             self.places | (other.places & self.words),
             self.orgs | (other.orgs & self.words),
-            self.numbers,
             self.words,
         )
 
@@ -171,12 +154,10 @@ class Doc:
     places: Iterable[str] = ()
     other_entities: Iterable[str] = ()
     terms: dict[str, float] = field(init=False)
-    # Names in the headline, for the name guards. Excerpts name secondary people and places, and
+    # Names in the headline, to compare. Excerpts name secondary people and places, and
     # keyword-rule entities pick up boilerplate ("Gazeta Online Reporteri" in every excerpt of
     # one outlet, "Shtetet e Bashkuara" as a person); on live feeds those split real stories.
     names: Names = field(init=False)
-    # Every person-name stem (headline + excerpt): never counted as a shared event word.
-    people_all: frozenset[str] = field(init=False)
     # Every specific-place stem (headline + excerpt), for the batch's place lexicon.
     places_all: frozenset[str] = field(init=False)
     headline: frozenset[str] = field(init=False)  # the headline's terms
@@ -195,13 +176,11 @@ class Doc:
             terms[key] = terms.get(key, 0.0) + ENTITY_WEIGHT
         self.terms = terms
         self.headline = frozenset(headline)
-        self.people_all = name_stems(self.people)
         self.places_all = name_stems(self.places) - BROAD_PLACES
         self.names = Names(
-            self.people_all & headline,
+            name_stems(self.people) & headline,
             (name_stems(self.places) - BROAD_PLACES) & headline,
             (name_stems(self.other_entities) - BROAD_PLACES) & headline,
-            frozenset(t for t in headline if t.isdigit()),
             self.headline,
         )
 
@@ -221,22 +200,20 @@ def apply_place_lexicon(names: Names, lexicon: frozenset[str]) -> Names:
     moved = (names.people | names.orgs) & lexicon
     if not moved:
         return names
-    return Names(
-        names.people - moved, names.places | moved, names.orgs - moved, names.numbers, names.words
-    )
+    return Names(names.people - moved, names.places | moved, names.orgs - moved, names.words)
 
 
 def headline_places(doc: Doc, known_places: frozenset[str]) -> Names:
-    """Guard names for an article without an analysis: the headline words known as places.
+    """The names of an article without an analysis: the headline words known as places.
 
-    Without it the place guard has nothing to compare, and "Zjarr në Prizren" joins "Zjarr në
-    Gjakovë". Numbers come from the headline itself and need no analysis.
+    Without it the place rule has nothing to compare, and "Zjarr në Prizren" joins "Zjarr në
+    Gjakovë".
     """
-    return Names(places=doc.headline & known_places, numbers=doc.names.numbers, words=doc.headline)
+    return Names(places=doc.headline & known_places, words=doc.headline)
 
 
 def resolve_names(docs: Sequence[Doc], more_places: frozenset[str] = frozenset()) -> None:
-    """Set the guard names of a batch of ``docs`` in place: the batch's place lexicon applied
+    """Set the names to compare of a batch of ``docs`` in place: the batch's place lexicon applied
     to every analysed doc; for docs without an analysis, the headline words known as places
     (the lexicon plus ``more_places``)."""
     lexicon = place_lexicon(docs)
@@ -274,48 +251,10 @@ def cosine(a: Mapping[str, float], b: Mapping[str, float]) -> float:
     return sum(x * b.get(t, 0.0) for t, x in a.items())
 
 
-def shares_event_term(
-    terms: Iterable[str], other: Mapping[str, float], people: frozenset[str]
-) -> bool:
-    """True when ``terms`` (a headline's) and ``other`` share a term that is not (part of) a
-    person's name."""
-    return any(t in other and t not in people and not t.startswith("@") for t in terms)
-
-
-def _weak_overlap(a: frozenset[str], b: frozenset[str]) -> bool:
+def weak_overlap(a: frozenset[str], b: frozenset[str]) -> bool:
     """Both non-empty and at most half of the smaller set is shared (overlap coefficient)."""
     return bool(a and b) and len(a & b) <= 0.5 * min(len(a), len(b))
 
 
-def _disjoint(a: frozenset[str], b: frozenset[str]) -> bool:
+def disjoint(a: frozenset[str], b: frozenset[str]) -> bool:
     return bool(a and b) and not (a & b)
-
-
-def conflict_reason(a: Names, b: Names) -> str | None:
-    """Which guard separates ``a`` and ``b`` ("places", "numbers", "people", "names") or None."""
-    a, b = a.seen_in(b), b.seen_in(a)
-    if _weak_overlap(a.places, b.places):
-        return "places"
-    if _weak_overlap(a.numbers, b.numbers):
-        return "numbers"
-    if _disjoint(a.people, b.people):
-        return "people"
-    a_all = a.people | a.places | a.orgs
-    b_all = b.people | b.places | b.orgs
-    if len(a_all) >= 2 and len(b_all) >= 2 and _disjoint(a_all, b_all):
-        return "names"
-    return None
-
-
-def names_conflict(a: Names, b: Names) -> bool:
-    """True when the headlines name different places, people or numbers.
-
-    Overlap is measured on name-word stems, so "Osmani" matches "Vjosa Osmani". Places and
-    numbers must mostly agree (half of the smaller side): "Prizren + Prishtinë" vs "Pejë +
-    Prishtinë" (two accidents on two roads) conflicts. People need only one in common: outlets
-    quote different people on one event, and keyword-rule entities type phrases such as
-    "Mësuesit e Ferizajt" as people. Entity types are noisy (a person typed as a place), so
-    headlines that both name two or more name words of any type must share at least one. A
-    name found in one headline counts for the other when that headline contains it too.
-    """
-    return conflict_reason(a, b) is not None

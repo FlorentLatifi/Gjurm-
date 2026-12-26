@@ -557,11 +557,18 @@ def stories_eval(
         list[Path] | None,
         typer.Argument(help="Labelled samples, files or directories [tests/fixtures/stories]"),
     ] = None,
-    threshold: Annotated[float | None, typer.Option(help="Centroid threshold to try")] = None,
-    member_threshold: Annotated[float | None, typer.Option(help="Member threshold")] = None,
-    merge_threshold: Annotated[float | None, typer.Option(help="Merge threshold")] = None,
+    pair_threshold: Annotated[float | None, typer.Option(help="Pair threshold to try")] = None,
+    group_threshold: Annotated[float | None, typer.Option(help="Group threshold")] = None,
     idf_power: Annotated[float | None, typer.Option(help="IDF power")] = None,
     errors: Annotated[int, typer.Option(help="Wrong and missed pairs to list")] = 20,
+    fit: Annotated[
+        bool,
+        typer.Option(
+            "--fit",
+            help="Fit the pair weights on the samples, print them, and score each day with "
+            "weights fitted on the other days",
+        ),
+    ] = False,
 ) -> None:
     """Score story clustering on hand-labelled real news: precision and recall over article
     pairs (no database; docs/TESTING.md). Parameters default to the current settings."""
@@ -569,20 +576,29 @@ def stories_eval(
     from dataclasses import replace
 
     from gjurme.stories.clustering import ClusterParams
-    from gjurme.stories.evaluation import load_samples, report
+    from gjurme.stories.evaluation import load_samples, report, summary_line
+    from gjurme.stories.fit import fit_weights, leave_one_day_out
 
     params = ClusterParams.from_settings(settings)
-    overrides = {
-        "threshold": threshold,
-        "member_threshold": member_threshold,
-        "merge_threshold": merge_threshold,
-        "idf_power": idf_power,
-    }
-    params = replace(params, **{k: v for k, v in overrides.items() if v is not None})
+    params = replace(
+        params,
+        pair_threshold=params.pair_threshold if pair_threshold is None else pair_threshold,
+        group_threshold=params.group_threshold if group_threshold is None else group_threshold,
+        idf_power=params.idf_power if idf_power is None else idf_power,
+    )
     samples = load_samples(paths or [Path("tests/fixtures/stories")])
     if not samples:
         typer.echo("no samples found", err=True)
         raise typer.Exit(2)
+    if fit:
+        weights = fit_weights(samples, idf_power=params.idf_power)
+        typer.echo(f"base {weights.base:.2f}")
+        for name, weight in weights.signals._asdict().items():
+            typer.echo(f"{name} {weight:.2f}")
+        typer.echo("\nEach day with weights fitted on the other days:")
+        for name, scores in leave_one_day_out(samples, params):
+            typer.echo(f"{name}: {summary_line(scores)}")
+        return
     typer.echo(report(samples, params, errors=errors)[1])
 
 
