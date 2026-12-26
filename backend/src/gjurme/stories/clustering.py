@@ -50,7 +50,14 @@ from sqlalchemy.orm import Session
 
 from gjurme.config import Settings
 from gjurme.db.models import Article, Entity, Story
-from gjurme.stories.pairs import STORY_WINDOW, WEIGHTS, PairScorer, Weights, neighbours
+from gjurme.stories.pairs import (
+    DIFFERENT_EVENT,
+    STORY_WINDOW,
+    WEIGHTS,
+    PairScorer,
+    Weights,
+    neighbours,
+)
 from gjurme.stories.row_cache import CHUNK_SECONDS, Chunk, LoadedRow, RowCache
 from gjurme.stories.similarity import (
     BROAD_PLACES,
@@ -63,6 +70,9 @@ from gjurme.stories.similarity import (
 
 log = logging.getLogger(__name__)
 
+# Added to the score of two reports that already share a story: a borderline article stays where
+# it is, instead of changing its story back and forth with every small change of word weights.
+STAY = 0.05
 MANY_PAIRS = 4  # from this many pairs of headlines on, STORY_GROUP_THRESHOLD decides
 # Stories whose topic and representative may change because members were (re-)analysed.
 REFRESH_RECENT = timedelta(days=3)
@@ -486,6 +496,9 @@ def _link(
 ) -> None:
     """Score the article pairs and sum them up per pair of groups."""
     scores = {(i, j): scorer.score(i, j) for i, j in scorer.candidates(active)}
+    for (i, j), score in scores.items():
+        if score != DIFFERENT_EVENT and rows[i].story_id == rows[j].story_id is not None:
+            scores[i, j] = score + STAY
     position = {rows[i].id: i for i in active}
     for i in active:
         original = position.get(rows[i].duplicate_of_id or 0)
