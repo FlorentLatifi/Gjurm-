@@ -32,7 +32,7 @@ Short version (one line):
 > • The model can't invent names: every extracted entity has to be found in the source text, with Albanian inflection handled.
 > • LLM spend has a hard daily cap and a kill switch; every call is logged with tokens and cost.
 > • One year of simulated data (365k articles) exposed a PostgreSQL generic-plan trap and a missing index; fixing them made entity queries up to 4.5× faster.
-> • Stories are grouped without embeddings, at $0: TF-IDF with Albanian stemming and guards that keep look-alike events ("12 killed" vs "3 killed") apart.
+> • Stories are grouped without embeddings, at $0: a small model scores each pair of articles, fitted on hand-labelled Albanian news and tested on days it never saw.
 > • 400+ automated tests, including failure injection, and an accessibility check on every page.
 > • Metadata only: no article text is republished, and every item links to its source.
 >
@@ -89,7 +89,7 @@ I generated a year of data and timed every endpoint. `EXPLAIN ANALYZE` showed en
 There's a deterministic fake provider for development and CI. The real SDK is tested against a local server that speaks the Messages API wire format, which covers request shape, usage parsing, cost, refusals, truncation and error mapping (401 fatal, 429/529 retried). A weekly workflow runs the real feeds and switches to the real model when a key is configured. What that can't test is output *quality*, so a manual evaluation on real articles is on the launch checklist.
 
 **How does dedup work, and what did you get wrong first?**
-Four layers: feed entry key, canonical URL, same-source headline within 48 hours, and cross-outlet near-duplicates by trigram similarity. My first threshold (0.75) merged *different* events that shared place names, while real paraphrases scored only 0.43–0.68. So near-duplicates now require ≥ 0.8 similarity **and** that the differing words are only noise such as "VIDEO" or "LIVE", with numbers counting as content. Paraphrases are grouped one level up, into stories: TF-IDF over headline, excerpt and names with Albanian stemming, plus guards that keep look-alike events apart.
+Four layers: feed entry key, canonical URL, same-source headline within 48 hours, and cross-outlet near-duplicates by trigram similarity. My first threshold (0.75) merged *different* events that shared place names, while real paraphrases scored only 0.43–0.68. So near-duplicates now require ≥ 0.8 similarity **and** that the differing words are only noise such as "VIDEO" or "LIVE", with numbers counting as content. Paraphrases are grouped one level up, into stories: a small logistic regression scores how likely two articles report one event, from shared words, word parts, names and time, and a story grows by the average over all its pairs.
 
 **What are the security considerations?**
 Untrusted input everywhere: feed content (XSS, prompt injection), feed URLs (SSRF, so every redirect hop must resolve to a public IP), and query parameters (bound SQL parameters, validated ranges). Also a strict CSP, non-root read-only containers, secrets only in the environment with gitleaks in CI, and a constant-time admin-token check. The documented accepted risk is that the deploy user in the docker group is root-equivalent on a single-purpose server.

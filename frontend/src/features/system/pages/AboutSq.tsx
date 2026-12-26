@@ -88,16 +88,21 @@ export function AboutSq({ topics, status }: AboutProps) {
       <h2 id="stories">4. Lajmet, shiritat e mbulimit dhe pikat e verbra</h2>
       <ul>
         <li>Një <strong>lajm</strong> bashkon artikujt e mediave të ndryshme që raportojnë të njëjtën
-          ngjarje, që të shihni kush e raportoi dhe t’i krahasoni titujt e tyre. Titulli, fragmenti
-          dhe emrat që gjeti analiza krahasohen si lista fjalësh me pesha (fjalët e rralla, si emrat
-          dhe vendet, peshojnë më shumë; mbaresat e fjalëve shqipe barazohen, kështu që “Kurtin” dhe
-          “Kurtit” përputhen). Një artikull i bashkohet lajmit më të ngjashëm nëse i gjithë lajmi
-          mbetet brenda 48 orëve, nëse titulli i tij ndan me lajmin më shumë se emrin e një personi,
-          dhe përveç kur titujt përmendin vende, persona ose numra të ndryshëm — “zjarr në Prizren”
-          dhe “zjarr në Gjakovë”, ose “12 të vdekur” dhe “3 të vdekur”, mbeten të ndara.</li>
+          ngjarje, që të shihni kush e raportoi dhe t’i krahasoni titujt e tyre. Për çdo dy
+          artikuj llogaritet sa gjasa ka që flasin për të njëjtën ngjarje: sa fjalë kanë të
+          përbashkëta në titull, në fragment dhe te emrat (fjalët e rralla peshojnë më shumë;
+          mbaresat e fjalëve shqipe barazohen, kështu që “Kurtin” dhe “Kurtit” përputhen), sa kohë
+          ka mes tyre dhe a përmendin titujt emra të ndryshëm. Dy artikuj bashkohen vetëm kur gjasat
+          janë të larta; te lajmet me disa artikuj vendos mesatarja e të gjitha çifteve. Titujt që
+          përmendin vende të ndryshme, si “zjarr në Prizren” dhe “zjarr në Gjakovë”, mbeten të
+          ndara. Një lajm mbulon më së shumti 48 orë.</li>
+        <li>Lajmet e 48 orëve të fundit grupohen sërish në çdo përditësim. Kur vijnë raporte të reja,
+          një artikull mund të kalojë te një lajm tjetër.</li>
         <li>Grupimi anon nga mbajtja ndaras: dy ngjarje të ndryshme të bashkuara në një do ta
-          paraqitnin gabim mbulimin. Prandaj disa parafrazime të së njëjtës ngjarje dalin si lajme
-          të veçanta.</li>
+          paraqitnin gabim mbulimin. Në një kontroll me 1 229 artikuj të dy ditëve, rreth 3 nga 100
+          lajme me disa media përzienin dy ngjarje, dhe një e treta e ngjarjeve dolën të ndara në dy
+          a më shumë lajme. Prandaj një media që mungon te një lajm mund ta ketë raportuar atë
+          veçmas.</li>
         <li><strong>Shiritat e mbulimit</strong> e numërojnë secilën media një herë për lajm dhe i
           ndajnë sipas këndvështrimit, rajonit (ku e ka selinë), pronësisë ose faktualitetit të
           medias. Titulli që shfaqet për një lajm është ai me formulimin më të afërt me të gjithë të

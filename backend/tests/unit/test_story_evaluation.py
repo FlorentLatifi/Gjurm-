@@ -26,6 +26,7 @@ from gjurme.stories.pairs import WEIGHTS
 from gjurme.stories.similarity import EXCERPT_MAX_WORDS, STOPWORDS, content_words
 
 SAMPLES = Path(__file__).parents[1] / "fixtures" / "stories"
+HELD_OUT = SAMPLES / "held-out"  # days that no weight and no threshold was chosen on
 T0 = datetime(2026, 11, 17, 18, 0, tzinfo=UTC)
 
 
@@ -123,8 +124,8 @@ def test_sample_round_trip(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------------------------
 def test_live_samples_hold_derived_data_only() -> None:
     """ADR-003: no excerpt text — only its content words, deduplicated and sorted."""
-    files = sorted(SAMPLES.glob("*.json"))
-    assert files
+    files = sorted(SAMPLES.rglob("*.json"))
+    assert len(files) == 8
     for f in files:
         data = json.loads(f.read_text("utf-8"))
         ids = {a["id"] for a in data["articles"]}
@@ -156,3 +157,18 @@ def test_the_weights_are_the_ones_the_labelled_days_give() -> None:
     fitted = fit_weights(load_samples([SAMPLES]), idf_power=_defaults().idf_power)
     assert fitted.base == pytest.approx(WEIGHTS.base, abs=0.1)
     assert list(fitted.signals) == pytest.approx(list(WEIGHTS.signals), abs=0.1)
+
+
+def test_scores_on_days_the_rule_never_saw() -> None:
+    """The honest figure: these days were labelled and scored once, after the rule was final.
+    Choosing a weight or a threshold on them would spoil them; label a new day instead."""
+    seen = {s.name for s in load_samples([SAMPLES])}
+    held_out = load_samples([HELD_OUT])
+    assert not seen & {s.name for s in held_out}
+    s = evaluate(held_out, _defaults())
+    # precision 0.958, recall 0.663, 5 of 184 stories mixed, 68 of 203 events split
+    # (the rule before ADR-047: 0.969, 0.639, 4 of 161 and 81 of 203)
+    assert s.precision >= 0.95
+    assert s.recall >= 0.65
+    assert s.mixed_stories <= 6
+    assert s.split_events <= 72
