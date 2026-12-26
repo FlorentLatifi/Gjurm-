@@ -97,16 +97,21 @@ function AboutEn({ topics, status }: AboutProps) {
       <h2 id="stories">4. Stories, coverage bars and blindspots</h2>
       <ul>
         <li>A <strong>story</strong> groups the articles of different outlets that report the same
-          event, so you can see who covered it and compare their headlines. Headline, excerpt and
-          the names the analysis found are compared as weighted word lists (rare words such as names
-          and places weigh more; Albanian word endings are folded, so “Kurtin” and “Kurtit” match).
-          An article joins the most similar story if the whole story stays within 48 hours, if its
-          headline shares more than a person’s name with the story, and unless the headlines name
-          different places, people or numbers — “a fire in Prizren” and “a fire in Gjakovë”, or
-          “12 dead” and “3 dead”, stay separate.</li>
+          event, so you can see who covered it and compare their headlines. For every two articles
+          we work out how likely they are about the same event: how many words they share in
+          headline, excerpt and names (rare words weigh more; Albanian word endings are folded, so
+          “Kurtin” and “Kurtit” match), how much time lies between them, and whether their headlines
+          name different people or things. Two articles join only when that is very likely; in a
+          story of several articles the average over all pairs decides. Headlines that name different
+          places, like “a fire in Prizren” and “a fire in Gjakovë”, stay separate. A story covers at
+          most 48 hours.</li>
+        <li>The stories of the last 48 hours are grouped again with every update. When new reports
+          arrive, an article can move to another story.</li>
         <li>The grouping errs on the side of keeping stories apart: two different events merged into
-          one would misstate coverage. Some paraphrases of one event therefore end up as separate
-          stories.</li>
+          one would misstate coverage. In a check of 1,229 articles from two days, labelled by
+          an AI assistant, about 3 in 100 stories with several outlets mixed two events, and a third
+          of the events were spread over two or more stories. An outlet that is missing from a story
+          may therefore have reported it separately.</li>
         <li><strong>Coverage bars</strong> count each outlet once per story and split them by the
           outlet’s perspective, region (where it is based), ownership or factuality. The headline
           shown for a story is the one whose wording is closest to all the others.</li>
