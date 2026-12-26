@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (stories, 2026-12-26)
+- **Fewer events are spread over several stories** ([ADR-047](docs/DECISIONS.md#adr-047-group-by-how-well-all-reports-match-and-look-again-for-two-days)). A story now grows by how well *all* its reports match, with weights fitted on labelled news, and each run groups the last 48 hours again, so an early guess can be corrected. On two unseen days 67 of 203 events were split instead of 79. Stories that mix two events are as rare as before (6 of 184, 5 of 164): the hoped-for halving was not reached.
+- **`gjurme stories-eval` measures seven days instead of one evening**, two of them held out: no weight or threshold was chosen on them. `--fit` fits the weights and scores each day with weights from the other days.
+- `STORY_PAIR_THRESHOLD` (0.85) and `STORY_GROUP_THRESHOLD` (0.5) replace `STORY_SIMILARITY_THRESHOLD`, `STORY_MEMBER_SIMILARITY_THRESHOLD` and `STORY_MERGE_SIMILARITY_THRESHOLD`, which are no longer read.
+- An AI summary is dropped when a report leaves its story, and written again.
+
 ### Changed (topics, 2026-12-25)
 - **Better topics from the keyword rules, and no topic instead of a guess** ([ADR-046](docs/DECISIONS.md#adr-046-topics-from-evidence-or-none)). The rules now add up evidence: the outlet's own section, telling words, pairs of words. On 118 unseen headlines the main topic was right for 64 % instead of 48 %, and 6 % instead of 15 % stood under a wrong topic. An article the rules are not sure about shows no topic.
 - **A story takes its topic from the articles an AI model has read**; the keyword rules decide only when there are none.
