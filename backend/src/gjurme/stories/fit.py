@@ -3,7 +3,7 @@
 A plain logistic regression: over every labelled pair of articles that shares some wording, find
 the weights that best tell "same event" from "different events". Pairs of *related* parts of one
 event teach nothing (the labels say they may go either way), nor do pairs that name different
-towns or ages, which never reach the weights. Pure Python (Newton's method on eight numbers), so
+towns or ages, which never reach the weights. Pure Python (Newton's method on seven numbers), so
 the pipeline needs no numerical library for a step that runs once in a while on a laptop.
 """
 

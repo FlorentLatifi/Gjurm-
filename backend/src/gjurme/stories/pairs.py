@@ -40,7 +40,7 @@ from gjurme.stories.similarity import (
 )
 
 STORY_WINDOW = timedelta(hours=48)  # first to last article of one story
-MIN_WORD_COSINE = 0.10  # below it a pair is not looked at: no two of 890 same-event pairs lose
+MIN_WORD_COSINE = 0.10  # below it a pair is not looked at (47 of 2,834 labelled same-event pairs)
 DIFFERENT_EVENT = -1.0  # the score of two reports that name different towns or ages
 
 

@@ -11,7 +11,7 @@ Legend: ✅ done and verified (evidence linked) · 👤 needs the owner (account
 | ✅ | Claude integration (request shape, parsing, errors, cost) | Wire-level tests with the real SDK. Claude's output quality on real articles not evaluated (no key). |
 | ✅ | Analysis quality measured (free models and rules) | `gjurme enrich-eval` on hand-labelled live articles, in CI against a baseline ([AI_ENRICHMENT.md](AI_ENRICHMENT.md#measured-quality)). **Preliminary: 20 of 150 labelled**; label the rest with the labelling page, then rewrite the baseline. |
 | ✅ | Site works and is accessible | 72 Playwright tests (36 scenarios × desktop and phone) incl. axe-core on every page; 53 component tests |
-| ✅ | Stories group the same event across outlets | Live feeds: 123 articles → 13 multi-outlet stories, all correct ([ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)) |
+| ✅ | Stories group the same event across outlets | Two unseen days, 1,229 labelled articles: 97 % of the stories with several outlets hold one event; a third of the events are spread over more than one story ([ADR-047](DECISIONS.md#adr-047-group-by-how-well-all-reports-match-and-look-again-for-two-days)) |
 | ✅ | Fast and stable on a slow phone | 1.6 Mbit/s, 150 ms, CPU 4× slower: first story 2.0–2.4 s, LCP ≤ 2.0 s, layout shift 0.002 ([TESTING.md](TESTING.md#frontend-cold-loads-on-a-slow-phone)); bundle budgets enforced in CI |
 | ✅ | Survives a deploy with tabs open | A missing code chunk is a 404, the app reloads once and otherwise explains (end-to-end test against Caddy) |
 | ✅ | Shared story links preview the story | Crawlers get the story's headline and who covered it; readers get the app (integration and end-to-end tests) |
@@ -127,7 +127,7 @@ The steps below are for the server path.
 ## 6. Known limitations at launch
 
 - Coverage still leans to Kosovo: 13 of 21 enabled sources are Kosovo-based, 7 Albanian, 1 North Macedonian (2026-12-16; Gazeta Express, Monitor and Indeksonline answer automated requests with 403). Top Channel, A2 CNN, TV Klan and Report TV, major Albanian broadcasters, have no usable feed (docs/SOURCES.md).
-- Stories group paraphrased coverage of one event with TF-IDF and name guards, not embeddings: some paraphrases stay separate stories, and "X meets Y" / "X meets Z" on the same day can merge ([ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings)). `gjurme stories-review` checks it on live data.
+- Stories are grouped by the words of headline and excerpt, not by a language model: about a third of the events stay spread over more than one story, and reports of one session or one person's day can merge ([ADR-047](DECISIONS.md#adr-047-group-by-how-well-all-reports-match-and-look-again-for-two-days)). `gjurme stories-review` checks it on live data.
 - Tone and entities are machine-generated from headline and excerpt only, and can be wrong; the methodology page says so.
 - One server: the recovery point is the last nightly backup.
 

@@ -72,7 +72,7 @@ sequenceDiagram
         S->>M: title + excerpt → JSON (budget reserved first)
         M-->>S: structured output
         S->>C: validate, ground entities, enrichments + bridges
-        S->>C: cluster new articles into stories (TF-IDF, name guards, 48 h span)
+        S->>C: group the articles of the last 48 h into stories (pair scores, average link)
         S->>O: 16 data-quality checks → data_quality_results
         S->>O: alert evaluation → alert_events (+ webhook)
         S->>O: pipeline_runs(status, per-stage stats)
@@ -135,8 +135,9 @@ backend/src/gjurme/
                        pricing, service (queue, cache, persistence)
   analytics/queries.py every analytical query (parameterized SQL)
   analytics/stories.py story feed, story detail, blindspots, source profiles
-  stories/             similarity (tokens, TF-IDF, name guards), clustering stage, review report,
-                       evaluation on labelled live news (export, scores), front page order,
+  stories/             similarity (tokens, TF-IDF, names), pair scores, clustering stage, review
+                       report, evaluation on labelled live news (export, scores, fitted weights),
+                       front page order,
                        related stories
   quality/checks.py    16 data-quality checks
   alerts/engine.py     alert rules, dedup, webhook delivery
