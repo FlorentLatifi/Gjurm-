@@ -465,7 +465,7 @@ def test_later_reports_correct_an_early_guess(
     assert {i: after[i] for i in before} == before
 
 
-PROTEST = [  # (outlet, headline, excerpt): a first report, a later one, one that reports both
+PROTEST = [  # (outlet, headline, excerpt): a first report, a later one, two that report both
     (
         "majtas",
         "Studentët protestojnë para Ministrisë së Arsimit në Tiranë",
@@ -485,14 +485,21 @@ PROTEST = [  # (outlet, headline, excerpt): a first report, a later one, one tha
         "Policia hodhi gaz lotsjellës ndaj studentëve para Ministrisë së Arsimit në Tiranë.",
         [ARSIM, TIRANE],
     ),
+    (
+        "majtas",
+        "Protesta e studentëve në Tiranë: policia përdor gaz lotsjellës para Ministrisë së Arsimit",
+        "Studentët që kërkojnë dorëheqjen e ministres u shpërndanë me gaz lotsjellës nga policia.",
+        [ARSIM, TIRANE],
+    ),
 ]
 
 
-def test_a_report_of_two_stories_merges_them_and_the_old_link_follows(
+def test_reports_of_two_stories_merge_them_and_the_old_link_follows(
     db: sessionmaker[Session], settings: Settings, client: TestClient
 ) -> None:
-    """The first two reports share too little (0.17) and start two stories; the third matches
-    both (0.71, 0.52), so the stories merge. The merged story's link opens the one it joined."""
+    """The first two reports share too little (0.16) and start two stories. One report that fits
+    both is not enough to merge them, a second one is. The merged story's link opens the one it
+    joined."""
     t = NOW - timedelta(hours=6)
     ids = []
     with db() as s, s.begin():
@@ -503,33 +510,30 @@ def test_a_report_of_two_stories_merges_them_and_the_old_link_follows(
             ids.append(article(s, src, title, at, excerpt=excerpt, entities=entities))
     with db() as s:
         cluster_pending(s, settings)
-    first, second = story_of(db, ids[0]), story_of(db, ids[1])
-    assert first is not None and second is not None and first != second
+    one, other = story_of(db, ids[0]), story_of(db, ids[1])
+    assert one is not None and other is not None and one != other
 
-    slug, title, excerpt, entities = PROTEST[2]
-    with db() as s, s.begin():
-        ids.append(
-            article(
-                s,
-                rated_source(s, slug),
-                title,
-                t + timedelta(minutes=40),
-                excerpt=excerpt,
-                entities=entities,
-            )
-        )
-    with db() as s:
-        stats = cluster_pending(s, settings)
-    assert stats.stories_merged == 1
-    # equal size: the older story keeps its id, the other one points at it
-    assert {story_of(db, i) for i in ids} == {first}
+    merges = []
+    for i, (slug, title, excerpt, entities) in enumerate(PROTEST[2:], 2):
+        with db() as s, s.begin():
+            src = s.scalars(select(Source).where(Source.slug == slug)).first()
+            src = src or rated_source(s, slug)
+            at = t + timedelta(minutes=20 * i)
+            ids.append(article(s, src, title, at, excerpt=excerpt, entities=entities))
+        with db() as s:
+            merges.append(cluster_pending(s, settings).stories_merged)
+    assert merges == [0, 1]
+    # the story with more articles keeps its id, the other one points at it
+    (first,) = {story_of(db, i) for i in ids}
+    assert first in (one, other)
+    second = other if first == one else one
     with db() as s:
         gone = s.get(Story, second)
         assert gone is not None and gone.merged_into_id == first
         assert gone.representative_article_id is None
 
     merged = client.get(f"/api/v1/stories/{second}").json()
-    assert merged["id"] == first and merged["article_count"] == 3
+    assert merged["id"] == first and merged["article_count"] == 4
     preview = client.get(f"/api/share/stories/{second}")
     assert preview.status_code == 200
     assert f'content="http://localhost:5173/stories/{first}"' in preview.text

@@ -175,10 +175,10 @@ class Settings(BaseSettings):
     # Measured on hand-labelled live news (`gjurme stories-eval`, docs/TESTING.md; ADR-047):
     # lower thresholds bring more reports of one event together but also more different events.
     # How likely two articles must report the same event (0 to 1) to share a story.
-    story_pair_threshold: float = Field(default=0.6, gt=0, lt=1)
+    story_pair_threshold: float = Field(default=0.85, gt=0, lt=1)
     # The average over all report pairs that two groups with several pairs need to join. Lower:
     # many pairs are firmer evidence than one.
-    story_group_threshold: float = Field(default=0.4, gt=0, lt=1)
+    story_group_threshold: float = Field(default=0.5, gt=0, lt=1)
     # IDF weights are raised to this power: below 1 narrows the gap between rare and common words.
     story_idf_power: float = Field(default=0.5, gt=0, le=2)
     # How long an article waits for its analysis before it is clustered without one. The guards

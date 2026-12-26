@@ -131,8 +131,8 @@ jobs:
       # Story clustering (ADR-047). The defaults are the code's, measured on hand-labelled live
       # news (docs/TESTING.md, `gjurme stories-eval`); a repository variable overrides one to
       # try another value. New values apply from the next run on, to the last two days' stories.
-      STORY_PAIR_THRESHOLD: ${{ vars.STORY_PAIR_THRESHOLD || '0.6' }}
-      STORY_GROUP_THRESHOLD: ${{ vars.STORY_GROUP_THRESHOLD || '0.4' }}
+      STORY_PAIR_THRESHOLD: ${{ vars.STORY_PAIR_THRESHOLD || '0.85' }}
+      STORY_GROUP_THRESHOLD: ${{ vars.STORY_GROUP_THRESHOLD || '0.5' }}
       STORY_IDF_POWER: ${{ vars.STORY_IDF_POWER || '0.5' }}
       ALLOW_FAKE_LLM_IN_PRODUCTION: "true"
       HEALTHCHECK_PING_URL: ${{ secrets.HEALTHCHECK_PING_URL }}
