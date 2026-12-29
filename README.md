@@ -2,7 +2,7 @@
 
 **See every side of the Albanian-language news.** GJURMË (*"trace, footprint"*) reads Kosovo, Albanian and North Macedonian news feeds every 15–30 minutes and, like [Ground News](https://ground.news/), groups the articles that report the same event into **stories**: for each story you see which outlets covered it, how their coverage splits by perspective, region, ownership and factuality, who reported it first, and how each outlet headlined it. **Blindspots** show what one side, or one country's media, barely covered, and **My news bias** shows the balance of your own reading. Underneath, a language model (or keyword rules at $0) classifies every article — topic, tone, people, organizations, places, a one-line summary — for a dashboard of what dominates coverage and who is suddenly in the news.
 
-> **Status:** V1 is complete, tested (CI on GitHub: lint, strict types, 484 backend tests on PostgreSQL, 68 frontend tests, 92 end-to-end browser tests, bundle budgets, security scans) and **live at [gjurm.vercel.app](https://gjurm.vercel.app)**, where it collects the news every 30 minutes. It runs for **$0** **without a server**, on Vercel + Neon + GitHub Actions, with no card needed ([ADR-027](docs/DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions)); it can also run on an Oracle Cloud Always Free ARM server with a free subdomain. The live site analyses articles with Google Gemini's [free tier](docs/AI_ENRICHMENT.md#free-models). When its quota runs out, Groq's free tier takes over, then keyword rules, and the site says when the rules did the work ([DEPLOYMENT.md](docs/DEPLOYMENT.md), [LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)).
+> **Status:** V1 is complete and tested (CI on GitHub: lint, strict types, 945 backend tests including integration tests on PostgreSQL, 136 frontend tests, 136 end-to-end browser tests, bundle budgets, security scans). **The site at [gjurm.vercel.app](https://gjurm.vercel.app) is paused:** on 20 December 2026 its free database used up its monthly quota and was stopped for the rest of the month ([ADR-038](docs/DECISIONS.md#adr-038-stay-inside-neons-monthly-transfer)). When it is up, it collects the news every 30 minutes. It runs for **$0** **without a server**, on Vercel + Neon + GitHub Actions, with no card needed ([ADR-027](docs/DECISIONS.md#adr-027-a-0-path-without-a-server-vercel--neon--github-actions)); it can also run on an Oracle Cloud Always Free ARM server with a free subdomain. The site analyses articles with Google Gemini's [free tier](docs/AI_ENRICHMENT.md#free-models). When its quota runs out, Groq's free tier takes over, then keyword rules, and the site says when the rules did the work ([DEPLOYMENT.md](docs/DEPLOYMENT.md), [LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)).
 
 ## What it does
 
@@ -27,7 +27,7 @@ It stores metadata and its own analysis only. It never republishes article text,
 ```mermaid
 flowchart LR
     FEEDS[(RSS feeds)] --> ING[ingest] --> RAW[(raw)] --> PROC[process + dedup] --> CORE[(core)]
-    CORE --> ENR[enrich<br/>Claude · budget · validation] --> CORE
+    CORE --> ENR[enrich<br/>AI model · budget · validation] --> CORE
     CORE --> CLU[cluster<br/>stories] --> CORE
     CORE --> DQ[quality checks + alerts] --> OPS[(ops)]
     CORE --> API[FastAPI] --> WEB[React dashboard<br/>via Caddy · HTTPS]
