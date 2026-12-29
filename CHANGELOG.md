@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed (demo data, 2026-12-29)
+- **The end-to-end tests no longer fail at some hours.** A syndicated copy in the demo data could be dated after the moment of seeding, so the front page read "updated in 18 minutes". Its time is now capped at that moment. A test seeds the demo at every hour of a day.
+
 ### Security (images, 2026-12-29)
 - **The web image's scan had failed on the default branch since 2026-12-23**, so no image was published for the server path (the Vercel deploy is not affected). The Caddy binary carried `grpc-gateway/v2` v2.28.0 (CVE-2026-37236, CRITICAL, access-control bypass) and `go-chi/chi/v5` v5.2.5 (GHSA-rjr7-jggh-pgcp, HIGH, client IP spoofing). The Caddy build now pins grpc-gateway 2.29.0 and chi 5.5.0 (ADR-017); chi 5.3.0 and 5.4.0 fix that finding but have later advisories. Checked by building the image and scanning it with Trivy 0.70.0 (HIGH/CRITICAL, fixed only): the old build reproduces both findings, the new one scans clean.
 
