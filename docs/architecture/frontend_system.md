@@ -1,6 +1,6 @@
 # Frontend system architecture
 
-**Status:** implemented 2026-10-11 (decisions in [ADR-023](../DECISIONS.md#adr-023-a-layered-frontend-chosen-by-measurement), [ADR-024](../DECISIONS.md#adr-024-an-editorial-identity--colour-belongs-to-data), [ADR-025](../DECISIONS.md#adr-025-story-link-previews-for-crawlers-only)). Section 0 keeps the original audit (measured against `0475f18`); sections 1–4 describe the system as built; the [implementation record](#implementation-record) says where the build departs from the first plan, and why.
+**Status:** implemented 2026-10-11 (decisions in [ADR-023](../DECISIONS.md#adr-023-a-layered-frontend-chosen-by-measurement), [ADR-024](../DECISIONS.md#adr-024-an-editorial-identity--colour-belongs-to-data), [ADR-025](../DECISIONS.md#adr-025-story-link-previews-for-crawlers-only)). Section 0 keeps the original audit (measured against `5f28f30`); sections 1–4 describe the system as built; the [implementation record](#implementation-record) says where the build departs from the first plan, and why.
 **Scope:** the React app in `frontend/` and how it is delivered (Vite build, Caddy). Backend only where it shapes the frontend.
 
 Each section gives the state before (measured, not estimated), the target, the rules that keep it in place, and the migration steps.
