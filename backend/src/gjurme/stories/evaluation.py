@@ -18,8 +18,9 @@ other events an article belongs to as well (one press conference about a verdict
 one story that report the same event (a false pair is two events merged: wrong coverage), and
 *recall* is the share of the same-event pairs it put in one story (a missed pair is an event
 split: less coverage, maybe a false blindspot). Related pairs count for neither. Large events
-weigh more (pairs grow with the square of their size), so the event counts are given too: how
-many stories mix events and how many events are split.
+weigh more (pairs grow with the square of their size), so what a reader meets is counted too:
+how many of the stories told by two or more outlets mix events, and how many of the events two or
+more outlets report are split over several stories.
 """
 
 from __future__ import annotations
@@ -167,11 +168,17 @@ def load_samples(paths: Iterable[Path]) -> list[Sample]:
     return [load_sample(f) for f in files]
 
 
-def predict(sample: Sample, params: ClusterParams) -> dict[int, int]:
-    """Cluster the sample from scratch, in publication order, as one batch: article → story."""
+def sample_rows(sample: Sample) -> list[_Row]:
+    """The sample's articles as the clustering loads them: in publication order, names resolved."""
     ordered = sorted(sample.articles, key=lambda a: (a.published_at, a.id))
     rows = [_Row(a.id, a.published_at, None, a.duplicate_of, a.doc()) for a in ordered]
     resolve_names([r.doc for r in rows])
+    return rows
+
+
+def predict(sample: Sample, params: ClusterParams) -> dict[int, int]:
+    """Cluster the sample from scratch as one batch: article → story."""
+    rows = sample_rows(sample)
     return group(rows, {r.id for r in rows}, params).story_of
 
 
@@ -195,9 +202,9 @@ class Scores:
     false_pairs: int = 0  # different events in one story
     missed_pairs: int = 0  # one event in different stories
     related_pairs: int = 0  # related parts of one event in one story (not scored)
-    events: int = 0  # labelled events with two or more articles
+    events: int = 0  # labelled events reported by two or more outlets
     split_events: int = 0  # ... spread over more than one story
-    stories: int = 0  # stories with two or more articles
+    stories: int = 0  # stories told by two or more outlets
     mixed_stories: int = 0  # ... with articles of different events
     false: list[Pair] = field(default_factory=list)
     missed: list[Pair] = field(default_factory=list)
@@ -239,9 +246,6 @@ def score(articles: Sequence[Labelled], story_of: dict[int, int]) -> Scores:
         if a.event is not None:
             by_event[a.event].append(a)
     for members in by_story.values():
-        if len(members) < 2:
-            continue
-        s.stories += 1
         mixed = False
         for a, b in combinations(members, 2):
             rel = relation(a, b)
@@ -253,12 +257,13 @@ def score(articles: Sequence[Labelled], story_of: dict[int, int]) -> Scores:
                 s.false_pairs += 1
                 s.false.append((a, b))
                 mixed = True
-        s.mixed_stories += mixed
+        if len({a.outlet for a in members}) >= 2:
+            s.stories += 1
+            s.mixed_stories += mixed
     for members in by_event.values():
-        if len(members) < 2:
-            continue
-        s.events += 1
-        s.split_events += len({story_of[a.id] for a in members}) > 1
+        if len({a.outlet for a in members}) >= 2:
+            s.events += 1
+            s.split_events += len({story_of[a.id] for a in members}) > 1
         for a, b in combinations(members, 2):
             if story_of[a.id] != story_of[b.id]:
                 s.missed_pairs += 1

@@ -1,46 +1,46 @@
 """CLUSTER stage: group articles that report the same event into stories (``core.stories``).
 
-Single-pass clustering in publication order. Each unclustered article is compared with the
-stories it can join without the story spanning more than ``STORY_WINDOW`` (first to last
-article). A fixed window, not a rolling one: rolling windows chain separate occurrences of a
-recurring event (two dialogue rounds in Brussels four days apart) into one story.
+Every pair of articles gets a score, how likely the two report one event (``pairs.py``). Then
+stories grow from single articles: the two groups whose reports match best *on average* join
+first, then the next best, until no two groups match well enough (average-link clustering).
+
+* A pair of reports needs a score of ``STORY_PAIR_THRESHOLD`` to start a story. Larger groups
+  need less, down to ``STORY_GROUP_THRESHOLD`` from ``MANY_PAIRS`` pairs on: an average over
+  many pairs is firmer evidence than one pair.
+* The average is over *all* pairs of the two groups. One report that resembles both of two
+  events cannot chain them together.
+* A story spans at most ``STORY_WINDOW`` from its first to its last article. A fixed window, not
+  a rolling one: rolling windows chain separate occurrences of a recurring event (two dialogue
+  rounds in Brussels four days apart) into one story.
+* A near-verbatim copy (``duplicate_of_id``, dedup layer L4) scores 1 with its original.
 
 An article is clustered once its analysis is done, or after ``story_enrichment_wait_minutes``
-without one (budget spent, kill switch): the guards below read the analysis' place and person
-names. An article clustered without names takes its places from the headline words that earlier
-analyses typed as places.
+without one (budget spent, kill switch): the scores read the analysis' place and person names.
+An article clustered without names takes its places from the headline words that earlier analyses
+typed as places.
 
-1. a near-verbatim copy (``duplicate_of_id``, dedup layer L4) joins its original's story;
-2. otherwise it joins the most similar story whose centroid has cosine similarity ≥
-   ``settings.story_similarity_threshold``, or one of whose articles has cosine similarity ≥
-   ``settings.story_member_similarity_threshold`` (a large story's centroid is diluted by its
-   other reports), with which its headline shares a word that is not a person's name
-   (``similarity.shares_event_term``), and whose names do not conflict
-   (``similarity.names_conflict``);
-3. otherwise it starts a new story.
+**Stories stay open for two days.** Each run groups the articles of the last ``STORY_WINDOW``
+again, together with the new ones: what the first two reports of an event look like says little,
+and a guess made on them can be corrected when the others arrive. Most articles never move. The
+group that holds most of a story's articles keeps its id, so its URL stays valid; a story that is
+left without articles keeps its row and points at the story that took most of them
+(``merged_into_id``). A story older than the loaded days is only ever joined, never taken apart.
 
-An article that passes rule 2 for a second story with similarity ≥
-``settings.story_merge_similarity_threshold`` reports both: the two stories merge, if their names
-do not conflict and together they still span at most ``STORY_WINDOW``. Single-pass clustering
-depends on the order: a report that happens to come first can start a story of its own that
-later, closer reports would have joined.
-
-Articles never leave their story except when it merges, and a merged story's row stays,
-pointing at the story that took its articles (``merged_into_id``), so story URLs stay valid.
-``rebuild`` re-clusters a period from scratch after a threshold change. The IDF weights come
-from all articles loaded for the batch (the batch ± the story window), i.e. the news of the
-same few days, raised to ``settings.story_idf_power``. The grouping itself (:func:`group`)
-reads no database: ``gjurme stories-eval`` runs it on hand-labelled live news to measure it.
-See docs/DECISIONS.md (ADR-020) and docs/TESTING.md.
+``rebuild`` re-clusters a period from scratch after a threshold change. The word weights come
+from all articles loaded for the batch (the batch ± the story window), i.e. the news of the same
+few days. The grouping itself (:func:`group`) reads no database: ``gjurme stories-eval`` runs it
+on hand-labelled live news to measure it. See docs/DECISIONS.md (ADR-020, ADR-047) and
+docs/TESTING.md.
 """
 
 from __future__ import annotations
 
+import heapq
 import logging
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -50,24 +50,30 @@ from sqlalchemy.orm import Session
 
 from gjurme.config import Settings
 from gjurme.db.models import Article, Entity, Story
+from gjurme.stories.pairs import (
+    DIFFERENT_EVENT,
+    STORY_WINDOW,
+    WEIGHTS,
+    PairScorer,
+    Weights,
+    neighbours,
+)
 from gjurme.stories.row_cache import CHUNK_SECONDS, Chunk, LoadedRow, RowCache
 from gjurme.stories.similarity import (
     BROAD_PLACES,
     EXCERPT_MAX_WORDS,
     Doc,
-    Names,
     cosine,
-    idf_table,
     name_stems,
-    names_conflict,
     resolve_names,
-    shares_event_term,
-    vector,
 )
 
 log = logging.getLogger(__name__)
 
-STORY_WINDOW = timedelta(hours=48)  # first to last article of one story
+# Added to the score of two reports that already share a story: a borderline article stays where
+# it is, instead of changing its story back and forth with every small change of word weights.
+STAY = 0.05
+MANY_PAIRS = 4  # from this many pairs of headlines on, STORY_GROUP_THRESHOLD decides
 # Stories whose topic and representative may change because members were (re-)analysed.
 REFRESH_RECENT = timedelta(days=3)
 # A batch covers at most this much publication time. Each batch loads its articles ± the story
@@ -82,8 +88,8 @@ class ClusterStats:
     considered: int = 0
     joined_existing: int = 0
     new_stories: int = 0
-    via_duplicate: int = 0
-    stories_merged: int = 0
+    articles_moved: int = 0  # from a story that goes on without them
+    stories_merged: int = 0  # left without articles
     stories_refreshed: int = 0
     batches: int = 0
     time_limited: bool = False  # stopped starting batches after CLUSTER_MAX_SECONDS
@@ -93,7 +99,7 @@ class ClusterStats:
             "considered": self.considered,
             "joined_existing": self.joined_existing,
             "new_stories": self.new_stories,
-            "via_duplicate": self.via_duplicate,
+            "articles_moved": self.articles_moved,
             "stories_merged": self.stories_merged,
             "stories_refreshed": self.stories_refreshed,
             "batches": self.batches,
@@ -103,75 +109,29 @@ class ClusterStats:
 
 @dataclass(frozen=True, slots=True)
 class ClusterParams:
-    """What can be tuned, from the settings ``STORY_*`` (docs/DECISIONS.md, ADR-020)."""
+    """What can be tuned, from the settings ``STORY_*`` (docs/DECISIONS.md, ADR-047)."""
 
-    threshold: float  # cosine to a story's centroid
-    member_threshold: float  # cosine to one of its articles
-    merge_threshold: float  # cosine of an article to a second story that merges the two
+    pair_threshold: float  # score one pair of reports needs to share a story
+    group_threshold: float  # average score that MANY_PAIRS or more pairs need
     idf_power: float  # IDF weights raised to this power (1 = plain TF-IDF)
+    weights: Weights = WEIGHTS
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ClusterParams:
         return cls(
-            threshold=settings.story_similarity_threshold,
-            member_threshold=settings.story_member_similarity_threshold,
-            merge_threshold=settings.story_merge_similarity_threshold,
+            pair_threshold=settings.story_pair_threshold,
+            group_threshold=settings.story_group_threshold,
             idf_power=settings.story_idf_power,
         )
 
+    def with_weights(self, weights: Weights) -> ClusterParams:
+        return replace(self, weights=weights)
 
-@dataclass(slots=True)
-class _Cluster:
-    key: int  # story id, or a negative placeholder until the story row is inserted
-    first_at: datetime
-    last_at: datetime
-    centroid: dict[str, float] = field(default_factory=dict)
-    names: Names = field(default_factory=Names)
-    people_all: frozenset[str] = frozenset()
-    members: list[int] = field(default_factory=list)
-    norm: float = 0.0
-
-    def add(self, article_id: int, vec: dict[str, float], doc: Doc) -> None:
-        for term, weight in vec.items():
-            self.centroid[term] = self.centroid.get(term, 0.0) + weight
-        self.norm = sum(x * x for x in self.centroid.values()) ** 0.5
-        self.names = self.names | doc.names
-        self.people_all = self.people_all | doc.people_all
-        self.members.append(article_id)
-
-    def similarity(self, vec: dict[str, float]) -> float:
-        return cosine(vec, self.centroid) / self.norm if self.norm else 0.0
-
-    def fits(self, at: datetime) -> bool:
-        """With an article published ``at``, the story still spans at most ``STORY_WINDOW``."""
-        return max(self.last_at, at) - min(self.first_at, at) <= STORY_WINDOW
-
-    def extend(self, at: datetime) -> None:
-        self.first_at, self.last_at = min(self.first_at, at), max(self.last_at, at)
-
-    def can_merge(self, other: _Cluster) -> bool:
-        """The two stories together span at most ``STORY_WINDOW`` and their names agree."""
-        span = max(self.last_at, other.last_at) - min(self.first_at, other.first_at)
-        return span <= STORY_WINDOW and not names_conflict(self.names, other.names)
-
-    def absorb(self, other: _Cluster) -> None:
-        for term, weight in other.centroid.items():
-            self.centroid[term] = self.centroid.get(term, 0.0) + weight
-        self.norm = sum(x * x for x in self.centroid.values()) ** 0.5
-        self.names = self.names | other.names
-        self.people_all = self.people_all | other.people_all
-        self.members.extend(other.members)
-        self.extend(other.first_at)
-        self.extend(other.last_at)
-
-    def outranks(self, other: _Cluster) -> bool:
-        """Which of two merging stories keeps its id: a stored story over one created in this
-        batch (no link to it exists yet), then the larger, then the older."""
-        return (self.key >= 0, len(self.members), -abs(self.key)) > (
-            other.key >= 0,
-            len(other.members),
-            -abs(other.key),
-        )
+    def needed(self, pairs: int) -> float:
+        """The average score two groups need that have ``pairs`` pairs of headlines between
+        them. Copies of one headline count once: repeating it adds no evidence."""
+        few = max(0.0, 1.0 - (pairs - 1) / (MANY_PAIRS - 1))
+        return self.group_threshold + few * (self.pair_threshold - self.group_threshold)
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,7 +181,7 @@ _LOAD_SQL = text("""
 def _load(
     session: Session, start: datetime, end: datetime, cache: RowCache | None = None
 ) -> list[_Row]:
-    """Articles published in [start, end] as clustering documents (guard names resolved).
+    """Articles published in [start, end] as clustering documents (names resolved).
     ``cache`` holds this load's rows afterwards, and spares the download of those it had."""
     cache = cache if cache is not None else RowCache()
     window: dict[int, Chunk] = {}
@@ -365,39 +325,29 @@ def _cluster_batch(
 ) -> set[int]:
     rows = _load(session, lo - STORY_WINDOW, hi + STORY_WINDOW, cache)
     spans = _story_spans(session, rows)
-    wanted = set(batch_ids)
-    g = group(rows, wanted, ClusterParams.from_settings(settings), spans=spans, stats=stats)
-    clusters, story_of, by_id = g.clusters, g.story_of, g.by_id
+    g = group(rows, set(batch_ids), ClusterParams.from_settings(settings), spans=spans, stats=stats)
 
-    # Insert new stories, then point the batch's articles at their story.
+    # Insert the new stories, then point every article whose story changed at its story.
+    by_id = {r.id: r for r in rows}
     real: dict[int, int] = {}
-    for key, c in clusters.items():
+    for key, members in g.members.items():
         if key >= 0:
             real[key] = key
             continue
-        first = min(by_id[m].published_at for m in c.members)
+        times = [by_id[m].published_at for m in members]
         story = Story(
-            first_published_at=first,
-            last_published_at=max(by_id[m].published_at for m in c.members),
-            published_date=first.date(),  # corrected to the local date by refresh_stories
+            first_published_at=min(times),
+            last_published_at=max(times),
+            published_date=min(times).date(),  # corrected to the local date by refresh_stories
         )
         session.add(story)
         session.flush()
         real[key] = story.id
-    assignments: dict[int, list[int]] = defaultdict(list)
-    for article_id in wanted:
-        assignments[real[story_of[article_id]]].append(article_id)
-    for story_id, article_ids in assignments.items():
-        session.execute(
-            update(Article).where(Article.id.in_(article_ids)).values(story_id=story_id)
-        )
-    # A merged stored story hands over all its articles (also those outside the loaded days);
-    # its row stays and points at the story that took them, as do rows that pointed at it.
-    touched = set(assignments)
-    for gone in g.merged_into:
-        keep = gone
-        while keep in g.merged_into:
-            keep = g.merged_into[keep]
+    # A story left without articles hands over all it has (also those outside the loaded days);
+    # its row stays and points at the story that took most of them, as do rows that pointed at it.
+    touched: set[int] = set(g.shrunk)
+    for gone, key in g.merged_into.items():
+        keep = real[key]
         session.execute(update(Article).where(Article.story_id == gone).values(story_id=keep))
         session.execute(
             update(Story)
@@ -405,31 +355,69 @@ def _cluster_batch(
             .values(merged_into_id=keep, representative_article_id=None)
         )
         touched.add(keep)
-    # Representative headline: the member closest to the centroid (earliest on ties).
-    for key, c in clusters.items():
-        if real[key] not in touched:
-            continue
-        rep, rep_sim = c.members[0], -1.0
-        for m in sorted(c.members, key=lambda m: (by_id[m].published_at, m)):
-            sim = round(c.similarity(g.vectors[m]), 6)
-            if sim > rep_sim:
-                rep, rep_sim = m, sim
+    assignments: dict[int, list[int]] = defaultdict(list)
+    for article_id, key in g.story_of.items():
+        if by_id[article_id].story_id != real[key]:
+            assignments[real[key]].append(article_id)
+    for story_id, article_ids in assignments.items():
         session.execute(
-            update(Story).where(Story.id == real[key]).values(representative_article_id=rep)
+            update(Article).where(Article.id.in_(article_ids)).values(story_id=story_id)
         )
+    touched |= set(assignments)
+    if g.shrunk:  # a summary may tell what a report said that is no longer in the story
+        session.execute(
+            update(Story)
+            .where(Story.id.in_(g.shrunk))
+            .values(
+                summary_sq=None,
+                summary_en=None,
+                summary_model=None,
+                summary_at=None,
+                summary_outlets=None,
+            )
+        )
+    for key, members in g.members.items():
+        if real[key] in touched:
+            session.execute(
+                update(Story)
+                .where(Story.id == real[key])
+                .values(representative_article_id=g.most_typical(members))
+            )
     return touched
 
 
 @dataclass(slots=True)
 class Grouping:
-    """The outcome of :func:`group`: stories by key (stored story id, or negative for a story
-    created by this grouping), each article's story key, and the stored stories merged away."""
+    """The outcome of :func:`group`. Stories have their stored id as key, or a negative number
+    when this grouping created them."""
 
-    clusters: dict[int, _Cluster]
-    story_of: dict[int, int]
-    merged_into: dict[int, int]
-    vectors: dict[int, dict[str, float]]
-    by_id: dict[int, _Row]
+    story_of: dict[int, int]  # article id -> story key, for every article that was grouped
+    members: dict[int, list[int]]  # story key -> its (loaded) articles, in publication order
+    merged_into: dict[int, int]  # stored story left without articles -> the story that has most
+    shrunk: set[int]  # stored stories that lost articles and go on
+    vectors: dict[int, dict[str, float]]  # article id -> its weighted words
+
+    def most_typical(self, members: Sequence[int]) -> int:
+        """The article whose wording is closest to all of ``members`` (the first on a tie)."""
+        centroid: dict[str, float] = defaultdict(float)
+        for m in members:
+            for term, weight in self.vectors[m].items():
+                centroid[term] += weight
+        return max(members, key=lambda m: round(cosine(self.vectors[m], centroid), 6))
+
+
+@dataclass(slots=True)
+class _Group:
+    members: list[int]  # positions in ``rows``
+    first_at: datetime
+    last_at: datetime
+    headlines: set[frozenset[str]]  # the different wordings, as word stems
+    stored: int | None = None  # the story it is, when that reaches beyond the loaded days
+    links: dict[int, float] = field(default_factory=dict)  # other group -> summed pair scores
+    version: int = 0  # raised when it grows: older offers to join it no longer count
+
+    def spans_with(self, other: _Group) -> timedelta:
+        return max(self.last_at, other.last_at) - min(self.first_at, other.first_at)
 
 
 def group(
@@ -440,151 +428,170 @@ def group(
     spans: dict[int, tuple[datetime, datetime]] | None = None,
     stats: ClusterStats | None = None,
 ) -> Grouping:
-    """Assign the ``wanted`` articles of ``rows`` (in publication order, guard names resolved)
-    to stories; the other rows are context: their stories (``story_id``) can be joined, and
-    every row counts for the IDF weights. ``spans`` are the stored stories' full time spans.
-    No database access: ``gjurme stories-eval`` runs exactly this on the labelled sample."""
+    """Group the ``wanted`` articles of ``rows`` (in publication order, names resolved)
+    with those that already have a story. The remaining rows only count for the word weights.
+    ``spans`` are the stored stories' full time spans: a story that reaches beyond the loaded
+    rows stays whole. No database access: ``gjurme stories-eval`` runs exactly this."""
     stats = stats if stats is not None else ClusterStats()
-    spans = spans or {}
-    idf = idf_table((r.doc for r in rows), power=params.idf_power)
-    vectors = {r.id: vector(r.doc, idf) for r in rows}
+    scorer = PairScorer(
+        [r.doc for r in rows],
+        [r.published_at for r in rows],
+        idf_power=params.idf_power,
+        weights=params.weights,
+    )
+    active = [i for i, r in enumerate(rows) if r.id in wanted or r.story_id is not None]
+    groups = _starting_groups(rows, active, spans or {})
+    _link(groups, rows, active, scorer)
+    _join(groups, params)
+    outcome = _name_stories(
+        groups, rows, {r.id: v for r, v in zip(rows, scorer.vectors, strict=True)}
+    )
 
-    clusters: dict[int, _Cluster] = {}
-    story_of: dict[int, int] = {}  # article id -> cluster key
-    index: dict[str, set[int]] = defaultdict(set)  # term -> cluster keys
-    member_index: dict[str, set[int]] = defaultdict(set)  # term -> clustered article ids
-    for r in rows:
-        if r.story_id is None:
-            continue
-        c = clusters.get(r.story_id)
-        if c is None:
-            first, last = spans.get(r.story_id, (r.published_at, r.published_at))
-            c = clusters[r.story_id] = _Cluster(r.story_id, first, last)
-        c.add(r.id, vectors[r.id], r.doc)
-        story_of[r.id] = r.story_id
-        _index_terms(index, r.story_id, vectors[r.id])
-        _index_terms(member_index, r.id, vectors[r.id])
+    stats.considered += len(wanted)
+    stats.joined_existing += sum(
+        1 for i in active if rows[i].id in wanted and outcome.story_of[rows[i].id] >= 0
+    )
+    stats.new_stories += sum(1 for key in outcome.members if key < 0)
+    stats.stories_merged += len(outcome.merged_into)
+    stats.articles_moved += sum(
+        1
+        for i in active
+        if (old := rows[i].story_id) in outcome.shrunk and outcome.story_of[rows[i].id] != old
+    )
+    return outcome
 
-    by_id = {r.id: r for r in rows}
-    merged_into: dict[int, int] = {}  # stored story id -> the stored story that took its articles
-    next_key = -1
-    for r in rows:
-        if r.id not in wanted:
-            continue
-        stats.considered += 1
-        vec = vectors[r.id]
-        key: int | None = None
-        original = story_of.get(r.duplicate_of_id) if r.duplicate_of_id is not None else None
-        if original is not None and clusters[original].fits(r.published_at):
-            key = original
-            stats.via_duplicate += 1
-        else:
-            found = _candidates(
-                r, vec, clusters, index, member_index, story_of, by_id, vectors, params
+
+def _starting_groups(
+    rows: Sequence[_Row], active: Sequence[int], spans: dict[int, tuple[datetime, datetime]]
+) -> dict[int, _Group]:
+    """One group per article; the articles of a story that reaches beyond the loaded rows start
+    as one, with the story's whole span."""
+    loaded: dict[int, list[int]] = defaultdict(list)
+    for i in active:
+        story_id = rows[i].story_id
+        if story_id is not None:
+            loaded[story_id].append(i)
+    groups: dict[int, _Group] = {}
+    for story_id, members in loaded.items():
+        first, last = rows[members[0]].published_at, rows[members[-1]].published_at
+        stored_first, stored_last = spans.get(story_id, (first, last))
+        if stored_first < first or stored_last > last:
+            groups[members[0]] = _Group(
+                members,
+                min(first, stored_first),
+                max(last, stored_last),
+                {rows[i].doc.headline for i in members},
+                stored=story_id,
             )
-            if found:
-                key = found[0][1]
-                stats.joined_existing += 1
-            # An article that closely matches a second story reports both: merge them.
-            for sim, other in found[1:]:
-                assert key is not None
-                if sim < params.merge_threshold:
-                    break
-                if clusters[key].can_merge(clusters[other]):
-                    key = _merge(clusters, key, other, story_of, index, merged_into)
-                    stats.stories_merged += 1
-        if key is None:
-            key = next_key
-            next_key -= 1
-            clusters[key] = _Cluster(key, r.published_at, r.published_at)
-            stats.new_stories += 1
-        cluster = clusters[key]
-        cluster.add(r.id, vec, r.doc)
-        cluster.extend(r.published_at)
-        story_of[r.id] = key
-        _index_terms(index, key, vec)
-        _index_terms(member_index, r.id, vec)
-    return Grouping(clusters, story_of, merged_into, vectors, by_id)
+    whole = {i for g in groups.values() for i in g.members}
+    for i in active:
+        if i not in whole:
+            at = rows[i].published_at
+            groups[i] = _Group([i], at, at, {rows[i].doc.headline})
+    return dict(sorted(groups.items()))
 
 
-def _index_terms(index: dict[str, set[int]], key: int, vec: dict[str, float]) -> None:
-    for term in vec:
-        index[term].add(key)
+def _link(
+    groups: dict[int, _Group], rows: Sequence[_Row], active: Sequence[int], scorer: PairScorer
+) -> None:
+    """Score the article pairs and sum them up per pair of groups."""
+    scores = {(i, j): scorer.score(i, j) for i, j in scorer.candidates(active)}
+    for (i, j), score in scores.items():
+        if score != DIFFERENT_EVENT and rows[i].story_id == rows[j].story_id is not None:
+            scores[i, j] = score + STAY
+    position = {rows[i].id: i for i in active}
+    for i in active:
+        original = position.get(rows[i].duplicate_of_id or 0)
+        if original is not None and original != i:
+            scores[min(i, original), max(i, original)] = 1.0
+    group_of = {i: key for key, g in groups.items() for i in g.members}
+    for i, near in neighbours(scores).items():
+        links = groups[group_of[i]].links
+        for j, score in near.items():
+            if group_of[j] != group_of[i]:
+                links[group_of[j]] = links.get(group_of[j], 0.0) + score
 
 
-def _candidates(
-    row: _Row,
-    vec: dict[str, float],
-    clusters: dict[int, _Cluster],
-    index: dict[str, set[int]],
-    member_index: dict[str, set[int]],
-    story_of: dict[int, int],
-    by_id: dict[int, _Row],
-    vectors: dict[int, dict[str, float]],
-    params: ClusterParams,
-) -> list[tuple[float, int]]:
-    """The stories the article may join, most similar first: (similarity, cluster key).
+def _join(groups: dict[int, _Group], params: ClusterParams) -> None:
+    """Join the two best-matching groups until none match well enough. ``groups`` is keyed by
+    each group's first article and changed in place."""
+    offers: list[tuple[float, int, int, int, int]] = []
 
-    The similarity is the cosine to the story's centroid when it reaches the threshold, or to
-    the story's closest member when that reaches the member threshold and is higher.
-    """
-    threshold = params.threshold
-    member_threshold = params.member_threshold
-    # Sparse dot products through the inverted indexes: cost ~ postings, not stories × terms.
-    dots: dict[int, float] = defaultdict(float)
-    member_dots: dict[int, float] = defaultdict(float)
-    for term, weight in vec.items():
-        for key in index.get(term, ()):
-            dots[key] += weight * clusters[key].centroid[term]
-        for m in member_index.get(term, ()):
-            member_dots[m] += weight * vectors[m][term]
-    closest: dict[int, float] = {}  # cluster key -> similarity of its closest matching member
-    for m, sim in member_dots.items():
-        key = story_of[m]
-        if sim < member_threshold or sim <= closest.get(key, 0.0):
+    def offer(a: int, b: int) -> None:
+        a, b = min(a, b), max(a, b)
+        x, y = groups[a], groups[b]
+        average = x.links[b] / (len(x.members) * len(y.members))
+        # Rounded, so that the order in which scores were added up never decides a tie.
+        margin = round(average - params.needed(len(x.headlines) * len(y.headlines)), 9)
+        if margin >= 0 and x.spans_with(y) <= STORY_WINDOW:
+            heapq.heappush(offers, (-margin, a, b, x.version, y.version))
+
+    for a, g in groups.items():
+        for b in g.links:
+            if a < b:
+                offer(a, b)
+    while offers:
+        _, a, b, version_a, version_b = heapq.heappop(offers)
+        if a not in groups or b not in groups:
             continue
-        doc = by_id[m].doc
-        if names_conflict(row.doc.names, doc.names) or not shares_event_term(
-            row.doc.headline, vectors[m], row.doc.people_all | doc.people_all
-        ):
+        x, y = groups[a], groups[b]
+        if x.version != version_a or y.version != version_b:
             continue
-        closest[key] = sim
-    found: list[tuple[float, int]] = []
-    for key, dot in dots.items():
-        c = clusters[key]
-        sim = dot / c.norm if c.norm else 0.0
-        sim = max(sim if sim >= threshold else 0.0, closest.get(key, 0.0))
-        if not sim:
-            continue
-        if not c.fits(row.published_at) or names_conflict(row.doc.names, c.names):
-            continue
-        if not shares_event_term(row.doc.headline, c.centroid, row.doc.people_all | c.people_all):
-            continue  # only a person in common: not the same event
-        found.append((sim, key))
-    found.sort(key=lambda f: (-f[0], f[1]))
-    return found
+        del groups[b]
+        x.members = sorted([*x.members, *y.members])
+        x.first_at, x.last_at = min(x.first_at, y.first_at), max(x.last_at, y.last_at)
+        x.headlines |= y.headlines
+        x.stored = x.stored if x.stored is not None else y.stored
+        x.version += 1
+        del x.links[b]
+        for c, score in y.links.items():
+            if c == a:
+                continue
+            links = groups[c].links
+            del links[b]
+            links[a] = x.links[c] = x.links.get(c, 0.0) + score
+        for c in x.links:
+            offer(a, c)
 
 
-def _merge(
-    clusters: dict[int, _Cluster],
-    a: int,
-    b: int,
-    story_of: dict[int, int],
-    index: dict[str, set[int]],
-    merged_into: dict[int, int],
-) -> int:
-    """Merge stories ``a`` and ``b``; returns the key of the one that keeps its id."""
-    keep, gone = (a, b) if clusters[a].outranks(clusters[b]) else (b, a)
-    absorbed = clusters.pop(gone)
-    clusters[keep].absorb(absorbed)
-    for m in absorbed.members:
-        story_of[m] = keep
-    for term in absorbed.centroid:
-        index[term].discard(gone)
-        index[term].add(keep)
-    if gone >= 0:  # a stored story (it only ever merges into another stored story)
-        merged_into[gone] = keep
-    return keep
+def _name_stories(
+    groups: dict[int, _Group], rows: Sequence[_Row], vectors: dict[int, dict[str, float]]
+) -> Grouping:
+    """Give each group the stored story it continues, or a new key. A story goes on as the group
+    that holds most of its articles (the earliest on a tie); a group that continues several takes
+    the one that reaches beyond the loaded days, then the one it has most articles of, then the
+    oldest."""
+    claims: list[tuple[bool, int, int, int]] = []
+    taken_by: dict[int, Counter[int]] = defaultdict(Counter)  # story -> articles per group
+    for key, g in groups.items():
+        for i in g.members:
+            story_id = rows[i].story_id
+            if story_id is not None:
+                taken_by[story_id][key] += 1
+    for story_id, shares in taken_by.items():
+        claims += [(groups[k].stored != story_id, -n, story_id, k) for k, n in shares.items()]
+    name: dict[int, int] = {}
+    continued: set[int] = set()
+    for _, _, story_id, key in sorted(claims):
+        if key not in name and story_id not in continued:
+            name[key] = story_id
+            continued.add(story_id)
+    for n, key in enumerate((k for k in groups if k not in name), 1):
+        name[key] = -n
+
+    members = {name[key]: [rows[i].id for i in g.members] for key, g in groups.items()}
+    merged_into = {
+        story_id: name[max(shares, key=lambda k: (shares[k], -k))]
+        for story_id, shares in taken_by.items()
+        if story_id not in continued
+    }
+    return Grouping(
+        story_of={m: key for key, ms in members.items() for m in ms},
+        members=members,
+        merged_into=merged_into,
+        shrunk={s for s, shares in taken_by.items() if s in continued and len(shares) > 1},
+        vectors=vectors,
+    )
 
 
 # A story's topic: what the AI-analysed articles say, else the keyword rules' majority. The rules'
@@ -643,7 +650,7 @@ def _refresh_recent(session: Session, tz: ZoneInfo, since: datetime) -> int:
 def rebuild(session: Session, settings: Settings, since: date) -> dict[str, Any]:
     """Re-cluster every article published on or after ``since`` (local date) from scratch.
 
-    Use after changing ``STORY_SIMILARITY_THRESHOLD`` or ``STORY_MEMBER_SIMILARITY_THRESHOLD``.
+    Use after changing ``STORY_PAIR_THRESHOLD`` or ``STORY_GROUP_THRESHOLD``.
     Story ids in the period change.
     """
     released = session.execute(
