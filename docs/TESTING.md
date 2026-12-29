@@ -8,7 +8,7 @@
 | Frontend static guards | layer boundaries (ESLint), API contract (tsc), bundle budgets, colour tokens | 4 checks | CI `frontend` job |
 | End-to-end (full Docker stack, demo data, real browser) | Playwright + axe-core | 36 scenarios × 2 viewports = 72 | CI `e2e` job |
 | Live sources (real feeds on GitHub runners) | `gjurme` CLI in a workflow | 1 pipeline run + story clustering review + story-evaluation sample | *Source validation* workflow (weekly + manual) |
-| Story clustering against labelled live news | `gjurme stories-eval` | 2 samples of 301 live articles | CI `backend` job (a unit test holds the scores), locally ([below](#story-clustering-against-labelled-news)) |
+| Story clustering against labelled live news | `gjurme stories-eval` | 8 samples of 301–701 live articles from 7 days, 2 of them held out | CI `backend` job (unit tests hold the scores), locally ([below](#story-clustering-against-labelled-news)) |
 | Analysis quality against labelled live news | `gjurme enrich-eval` | 150 live articles, labelled; recorded answers of each model | CI `backend` job (fails below the baseline), models recorded by hand ([AI_ENRICHMENT.md](AI_ENRICHMENT.md#measured-quality)) |
 | The keyword rules' topics against labelled headlines | `tests/unit/test_topic_rules.py` | 574 real headlines in 3 sets, two of them drawn after the rules were written | CI `backend` job: fails when a set's share of right topics falls or its share of wrong ones rises ([AI_ENRICHMENT.md](AI_ENRICHMENT.md#the-rules-topics)) |
 | Performance (365k articles) | `backend/scripts/benchmark.py` | 19 queries | manual ([below](#performance)) |
@@ -127,29 +127,31 @@ Stories are the core of the site: without good grouping there is no coverage com
 ```bash
 cd backend
 uv run gjurme stories-eval                                   # current settings, worst pairs listed
-uv run gjurme stories-eval --member-threshold 0.45 --errors 0   # try a value before setting it
+uv run gjurme stories-eval --pair-threshold 0.9 --errors 0   # try a value before setting it
+uv run gjurme stories-eval --fit                             # fit the pair weights; each day scored with the others' weights
+uv run gjurme stories-eval tests/fixtures/stories/held-out   # the days nothing was chosen on
 ```
 
 **Scores.** Over pairs of articles. *Precision*: of the pairs the clustering put in one story, the share that report one event (a wrong pair is two events merged: coverage misstated). *Recall*: of the pairs that report one event, the share put in one story (a missed pair is an event split: less coverage, maybe a false blindspot). Pairs grow with the square of an event's size, so the report also counts the stories that mix events and the events that are split.
 
-**Results (2026-11-17).** Two samples of the evening of 17 November: 301 articles from 18 outlets at 21:37 UTC, and the same feeds 24 minutes later (271 articles in common, 30 new: the final whistle of Ireland – Kosovo, Kurti on production, …). The settings were chosen on the first; the pairs with a new article were the check.
+**Results (2026-12-26, [ADR-047](DECISIONS.md#adr-047-group-by-how-well-all-reports-match-and-look-again-for-two-days)).** "Before" is the rule of ADR-020 with its last settings.
 
-| Sample | Settings | Precision | Recall | Events split |
-|---|---|---|---|---|
-| 21:37 (chosen on) | before: 0.45 / 0.5 / IDF 1 | 0.993 | 0.638 | 17 of 46 |
-| | after: 0.45 / 0.4 / IDF^0.5 | 0.994 | 0.767 | 11 of 46 |
-| 22:01 | before | 0.991 | 0.564 | 16 of 47 |
-| | after | 0.993 | 0.744 | 10 of 47 |
-| 22:01, pairs with a new article (the check) | before | — (0 wrong) | 0.422 (19 of 45) | |
-| | after | — (0 wrong) | 0.711 (32 of 45) | |
+| Samples | Rule | Precision | Recall | Stories that mix events | Events split |
+|---|---|---|---|---|---|
+| **Held out: 10 and 24 December, 1,229 articles** | before | 0.969 | 0.639 | 4 of 161 | 81 of 203 |
+| | now | 0.958 | 0.663 | 5 of 184 | 68 of 203 |
+| Fitted on: 17 November (two samples), 11, 16, 23 and 26 December, 3,189 articles | before | 0.975 | 0.726 | 9 of 418 | 141 of 484 |
+| | now | 0.991 | 0.767 | 7 of 431 | 121 of 484 |
 
-Settings are `STORY_SIMILARITY_THRESHOLD` / `STORY_MEMBER_SIMILARITY_THRESHOLD` / `STORY_IDF_POWER`; merges stay at `STORY_MERGE_SIMILARITY_THRESHOLD` 0.5. Clustering in 30-minute runs, as production does, gives the same ranking (first sample: recall 0.652 before, 0.781 after). What was tried and why this was chosen is in [ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings).
+The held-out rows are the honest ones. `stories-eval` groups a sample at once; in runs of 30 minutes, as production does, the held-out days give 5 of 164 and 79 of 203 before, 6 of 184 and 67 of 203 now.
+
+**Two kinds of days.** The days in `tests/fixtures/stories/` may be used to fit weights and choose thresholds. Those in `held-out/` may not: whoever looks at their errors and changes the rule has no honest figure left. To try a new rule: label a new day, write down the target, score old and new once, report both. Afterwards the day may move up to the others. Label before running any grouping, so that its answer cannot lead yours.
 
 **What a sample holds.** Only metadata and derived data (ADR-003): headline, outlet, time, URL, the analysis' entity names, and the excerpt as its *content words* — the folded, stopword-free words of its first 40 words, deduplicated and sorted: what the clustering reads, never the text. Clustered from this alone, the 2026-11-17 sample gives exactly the stories the live pipeline stored for it (checked: precision = recall = 1 against the stored stories; `test_story_sample_exports_derived_data_and_scores_like_the_stored_stories` checks the same on the test data).
 
-**Labels.** `event` names the event an article reports; articles with the same label must share a story; `null` is an event no other article in the sample reports. `event/part` marks a part of a larger event: the same part must share a story (the 1-0 goal of a match, one reaction to a verdict reported by three outlets); different parts of one event are *related* and scored neither way (the match's goals may be one story or several; the verdict and its reactions too). `related: [...]` lists other events an article belongs to as well (a party leader on the verdict at a press conference about other things). Two events that look alike but are different (two ambassadors received the same day) get different labels. The labels of the 2026-11-17 samples were written by Claude Code from the headlines, entity names and excerpt words; a spot check by a person is welcome — change a label you disagree with and the scores follow.
+**Labels.** `event` names the event an article reports; articles with the same label must share a story; `null` is an event no other article in the sample reports. `event/part` marks a part of a larger event: the same part must share a story (the 1-0 goal of a match, one reaction to a verdict reported by three outlets); different parts of one event are *related* and scored neither way (the match's goals may be one story or several; the verdict and its reactions too). `related: [...]` lists other events an article belongs to as well (a party leader on the verdict at a press conference about other things). Two events that look alike but are different (two ambassadors received the same day) get different labels. The labels were written by Claude Code from the headlines, entity names and excerpt words; a spot check by a person is welcome — change a label you disagree with and the scores follow.
 
-**Adding a sample.** Run the *Source validation* workflow by hand with `story_sample` ticked (it also prints the sample on pushes that change the clustering), copy the JSON between `STORIES_SAMPLE_BEGIN` and `STORIES_SAMPLE_END` from the *Story evaluation sample* step (or take `stories-sample.json` from the run's artifact) into `tests/fixtures/stories/live-YYYY-MM-DD.json`, drop the `story` field (the clustering's own answer, a starting point only), add `event` labels, and add an `about` line. The workflow analyses every article with the keyword rules, as production does sooner or later. Samples from different days and hours matter more than one big sample: one evening is dominated by its two or three big events. Every sample counts in `gjurme stories-eval` and in `test_live_sample_scores_with_the_default_settings`, which fails when a change lowers precision or recall on them below the numbers recorded in [ADR-020](DECISIONS.md#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings).
+**Adding a sample.** Run the *Source validation* workflow by hand with `story_sample` ticked (it also prints the sample on pushes that change the clustering), copy the JSON between `STORIES_SAMPLE_BEGIN` and `STORIES_SAMPLE_END` from the *Story evaluation sample* step (or take `stories-sample.json` from the run's artifact) into `tests/fixtures/stories/live-YYYY-MM-DD.json`, drop the `story` field (the clustering's own answer, a starting point only), add `event` labels, and add an `about` line. The workflow analyses every article with the keyword rules, as production does sooner or later. Samples from different days and hours matter more than one big sample: one evening is dominated by its two or three big events. Two tests in `tests/unit/test_story_evaluation.py` hold the scores, one for each kind of day, and a third checks that the weights in `pairs.py` are the ones the fitted days give.
 
 ## The front page against labelled days
 

@@ -172,16 +172,13 @@ class Settings(BaseSettings):
     allow_fake_llm_in_production: bool = False
 
     # --- stories (clustering of articles that report the same event) -----------------------
-    # Measured on hand-labelled live news (`gjurme stories-eval`, docs/TESTING.md; ADR-020):
-    # lower thresholds merge more paraphrases but also more different events.
-    # Cosine similarity of an article to a story's TF-IDF centroid needed to join it.
-    story_similarity_threshold: float = Field(default=0.45, gt=0, lt=1)
-    # Cosine similarity to a single member that also lets an article join a story (a large
-    # story's centroid is diluted by its other reports).
-    story_member_similarity_threshold: float = Field(default=0.4, gt=0, lt=1)
-    # Cosine of an article to a second story that merges the two stories. Higher than the
-    # member threshold: merging two whole stories on one report needs stronger evidence.
-    story_merge_similarity_threshold: float = Field(default=0.5, gt=0, lt=1)
+    # Measured on hand-labelled live news (`gjurme stories-eval`, docs/TESTING.md; ADR-047):
+    # lower thresholds bring more reports of one event together but also more different events.
+    # How likely two articles must report the same event (0 to 1) to share a story.
+    story_pair_threshold: float = Field(default=0.85, gt=0, lt=1)
+    # The average over all report pairs that two groups with several pairs need to join. Lower:
+    # many pairs are firmer evidence than one.
+    story_group_threshold: float = Field(default=0.5, gt=0, lt=1)
     # IDF weights are raised to this power: below 1 narrows the gap between rare and common words.
     story_idf_power: float = Field(default=0.5, gt=0, le=2)
     # How long an article waits for its analysis before it is clustered without one. The guards

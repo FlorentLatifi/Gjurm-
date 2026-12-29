@@ -3,36 +3,29 @@
 Three lists, headlines only (never excerpts, ADR-003):
 
 * **multi-outlet stories** — every member headline, to spot two events merged into one;
-* **weakest members** — the members least similar to the rest of their story (false merges
-  show up here first);
-* **near misses** — the most similar pairs of articles from different outlets that ended up in
-  *different* stories, with their similarity and whether the name guard separated them (missed
-  paraphrases show up here).
+* **weakest members** — the members that match the rest of their story least (false merges show
+  up here first);
+* **near misses** — the pairs of articles from different outlets that are most likely one event
+  but ended up in *different* stories, with their score by wording and whether different towns or
+  ages kept them apart (missed paraphrases show up here).
 
-The thresholds of ADR-020 were hand-calibrated; this report is how they are checked on live
-data before being changed with ``STORY_SIMILARITY_THRESHOLD`` or
-``STORY_MEMBER_SIMILARITY_THRESHOLD`` + ``gjurme cluster --rebuild-days``.
+Scores are those of ``pairs.py``, 0 to 1. The report shows them on live data; whether a change to
+``STORY_PAIR_THRESHOLD`` or ``STORY_GROUP_THRESHOLD`` is an improvement is measured on labelled
+news (``gjurme stories-eval``, docs/TESTING.md).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from itertools import combinations
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from gjurme.config import Settings
-from gjurme.stories.clustering import STORY_WINDOW, _load
-from gjurme.stories.similarity import (
-    Names,
-    conflict_reason,
-    cosine,
-    idf_table,
-    shares_event_term,
-    vector,
-)
+from gjurme.stories.clustering import _load
+from gjurme.stories.pairs import DIFFERENT_EVENT, PairScorer
+from gjurme.stories.similarity import Names
 
 MAX_ARTICLES = 2000
 
@@ -48,7 +41,6 @@ def _names(n: Names) -> str:
             ("people", n.people),
             ("places", n.places),
             ("orgs", n.orgs),
-            ("numbers", n.numbers),
         )
         if keys
     ]
@@ -68,21 +60,23 @@ def review_report(session: Session, settings: Settings, *, hours: int = 48, top:
             {"ids": [r.id for r in rows]},
         )
     }
-    idf = idf_table((r.doc for r in rows), power=settings.story_idf_power)
-    vec = {r.id: vector(r.doc, idf) for r in rows}
+    scorer = PairScorer(
+        [r.doc for r in rows], [r.published_at for r in rows], idf_power=settings.story_idf_power
+    )
+    pairs = scorer.candidates(range(len(rows)))
+    scores = {(rows[i].id, rows[j].id): scorer.score(i, j) for i, j in pairs}
     by_story: dict[int, list[int]] = defaultdict(list)
     for r in rows:
         if r.story_id is not None:
             by_story[r.story_id].append(r.id)
     row = {r.id: r for r in rows}
-    threshold = settings.story_similarity_threshold
 
     out = [
         f"## Story clustering review — last {hours} h",
         "",
-        f"{len(rows)} articles, {len(by_story)} stories, thresholds {threshold:g} (to the whole "
-        f"story) and {settings.story_member_similarity_threshold:g} (to its closest report). "
-        "Similarities are article-to-article cosines.",
+        f"{len(rows)} articles, {len(by_story)} stories. Two reports need a score of "
+        f"{settings.story_pair_threshold:g} to share a story, larger groups an average of "
+        f"{settings.story_group_threshold:g}.",
         "",
         "### Multi-outlet stories",
         "",
@@ -95,59 +89,43 @@ def review_report(session: Session, settings: Settings, *, hours: int = 48, top:
     if not multi:
         out.extend(["None.", ""])
 
+    def between(a: int, b: int) -> float:
+        return scores.get((a, b), scores.get((b, a), 0.0))
+
     weakest = []
     for ids in by_story.values():
-        if len(ids) < 2:
-            continue
-        for i in ids:
-            best = max(cosine(vec[i], vec[j]) for j in ids if j != i)
-            weakest.append((best, i))
+        for i in ids if len(ids) > 1 else ():
+            weakest.append((sum(between(i, j) for j in ids if j != i) / (len(ids) - 1), i))
     weakest.sort()
-    out += ["### Weakest members (lowest best match inside their story)", ""]
-    out += ["| best match | outlet | headline | story |", "|---:|---|---|---:|"]
+    out += ["### Weakest members (lowest average score inside their story)", ""]
+    out += ["| average | outlet | headline | story |", "|---:|---|---|---:|"]
     out += [
-        f"| {sim:.2f} | {slugs[i]} | {_cell(row[i].doc.title)} | {row[i].story_id} |"
-        for sim, i in weakest[:top]
+        f"| {score:.2f} | {slugs[i]} | {_cell(row[i].doc.title)} | {row[i].story_id} |"
+        for score, i in weakest[:top]
     ]
     out.append("")
 
-    pairs = []
-    for a, b in combinations(rows, 2):
-        if (
-            a.story_id == b.story_id
-            or slugs[a.id] == slugs[b.id]
-            or abs(a.published_at - b.published_at) > STORY_WINDOW
-        ):
-            continue
-        sim = cosine(vec[a.id], vec[b.id])
-        if sim >= 0.2:
-            pairs.append((sim, a, b))
-    pairs.sort(key=lambda p: -p[0])
+    misses = [
+        (scorer.by_wording(i, j), rows[i], rows[j])
+        for i, j in pairs
+        if rows[i].story_id != rows[j].story_id and slugs[rows[i].id] != slugs[rows[j].id]
+    ]
+    misses.sort(key=lambda p: -p[0])
     out += ["### Near misses (different stories, different outlets)", ""]
     out += [
-        "Kept apart by: *places* / *numbers* / *people* / *names* (the guards), *no event word*",
-        "(only a person in common), or *similarity* (below the threshold). Names are the",
-        "analysis' entity stems that appear in the headline (the ones the guards compare).",
+        "The score is by wording alone. *Town or age*: the headlines name different ones, which",
+        "keeps the reports apart whatever the score. Names are the analysis' entity stems that",
+        "appear in the headline.",
         "",
-        "| similarity | kept apart by | headline A (names) | headline B (names) |",
+        "| score | kept apart by | headline A (names) | headline B (names) |",
         "|---:|:-:|---|---|",
     ]
-    for sim, a, b in pairs[:top]:
-        people = a.doc.people_all | b.doc.people_all
-        reason = conflict_reason(a.doc.names, b.doc.names) or (
-            "similarity"
-            if sim < threshold
-            else (
-                "—"
-                if shares_event_term(a.doc.headline, vec[b.id], people)
-                or shares_event_term(b.doc.headline, vec[a.id], people)
-                else "no event word"
-            )
-        )
-        out.append(
-            f"| {sim:.2f} | {reason} "
-            f"| `{slugs[a.id]}` {_cell(a.doc.title)} <br>*{_cell(_names(a.doc.names))}* "
-            f"| `{slugs[b.id]}` {_cell(b.doc.title)} <br>*{_cell(_names(b.doc.names))}* |"
-        )
+    out += [
+        f"| {score:.2f} "
+        f"| {'town or age' if scores[a.id, b.id] == DIFFERENT_EVENT else 'score'} "
+        f"| `{slugs[a.id]}` {_cell(a.doc.title)} <br>*{_cell(_names(a.doc.names))}* "
+        f"| `{slugs[b.id]}` {_cell(b.doc.title)} <br>*{_cell(_names(b.doc.names))}* |"
+        for score, a, b in misses[:top]
+    ]
     out.append("")
     return "\n".join(out)

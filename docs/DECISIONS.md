@@ -96,6 +96,8 @@ Short records of the decisions that shape the system: context, the decision, and
 **Consequences.** Switching between rules, a free model and Claude is configuration plus a re-analysis command; nothing else changes. A local model on 1–2 ARM cores is slow and weaker in Albanian, so its quality must be measured before it replaces the rules. With a price of 0 the daily budget no longer limits volume; `ENRICH_MAX_PER_RUN` and the pacing do. The `ollama` image is not pinned to a version, unlike the application images.
 
 ## ADR-020: Stories by TF-IDF clustering with name guards, no embeddings
+**Changed by [ADR-047](#adr-047-group-by-how-well-all-reports-match-and-look-again-for-two-days)** (2026-12-26): the join rule, the merges, the guards on people and numbers, the three thresholds and "articles never leave their story" below are history. The words, stems, word weights, the 48-hour span and the wait for the analysis still hold.
+
 **Context.** The product now follows Ground News: articles of different outlets that report one event form a *story*, and each story shows who covered it. ADR-008 measured that headline trigram similarity cannot do this on Albanian news: paraphrases of one event score 0.43–0.68, different events that share a place name 0.74–0.85. Embedding models would work but cost money or a GPU, and the site must run for $0.
 **Decision.** A CLUSTER stage after ENRICH, single pass in publication order:
 - **Vectors:** TF-IDF over headline (weight 2), the first 40 words of the feed excerpt (1) and the analysis' entity names (1). Words are folded (ë → e), stopwords and outlet labels dropped, and stemmed by truncating to six letters and dropping one Albanian case ending (Kurti/Kurtin/Kurtit → *kurt*, Prizren/Prizrenit → *prizr*); truncating first keeps long words apart (presidenti/presioni). IDF comes from the articles of the same few days (the batch ± 48 h), raised to `STORY_IDF_POWER` (0.5, the square root; plain IDF until the measurement below).
@@ -466,3 +468,36 @@ On blind set 2 the change repaired 22 headlines and broke 3 (sign test p = 0.000
 **Limits.** The labels are the coding assistant's, not the operator's, and nobody has checked them. 110 of the 118 headlines of set 2 come from five outlets, because only they had published enough unseen ones. On the operator's own 20 labels (partner sites' essays and fact-checks, longer texts) the rules are no better than before, while Gemini has 60 %: that is why a model's word decides a story's topic.
 **Alternatives.** *A small classifier trained on the models' answers*: it would copy their mistakes, and it cannot be read or corrected by hand; worth another look with the 150 labels. *A local model on GitHub's runner*: 40 % on the operator's labels, 35 s an article. *A paid model*: about the only way to a much better figure, but not free.
 **Consequences.** More articles have no topic label than a reader may expect (about one in six of those the rules read); they are in every list, but not on a topic page. New names and sports teams have to be added to the lists. A changed rule needs a higher `RULES_VERSION`, the scores of `tests/unit/test_topic_rules.py` before and after, and a freshly drawn set for an honest figure.
+
+## ADR-047: Group by how well all reports match, and look again for two days
+**Context.** [ADR-020](#adr-020-stories-by-tf-idf-clustering-with-name-guards-no-embeddings) put an article into the story it resembled most, once and for good. Its figure, precision 0.994, came from two samples of one evening that share 271 of 301 articles. On four more days (11 to 26 December) the picture was different: about 2 of 100 stories with several outlets mixed two events (two crashes, two arrests, two meetings of one minister), and 3 of 10 events were spread over several stories, so an outlet looked as if it had missed what it reported.
+**Decision.**
+- **One score per pair of articles** (`stories/pairs.py`), 0 to 1: how likely both report the same event. A logistic regression over six signals a person can check: weighted words in common, parts of words in common ("zgjedhjet" ~ "zgjedhore"), how much of one headline the other report contains, the time between them, and whether their headlines name different people or things. The weights are fitted on labelled news (`gjurme stories-eval --fit`), not set by eye. Headlines that name different towns, or people of different ages, never match.
+- **Average link** (`stories/clustering.py`): the two groups whose reports match best on average join first. A single pair needs `STORY_PAIR_THRESHOLD` (0.85); the more pairs, the less, down to `STORY_GROUP_THRESHOLD` (0.5) from four pairs on. One round-up that resembles two events can no longer chain them together.
+- **Stories stay open for 48 hours.** Each run groups the last two days again, so an early guess is corrected when more reports arrive. A story keeps its id with most of its articles; one left empty points at the story that took them; an AI summary is dropped when a report leaves. Reports that already share a story get a bonus of 0.05, or borderline articles would move back and forth.
+- The three similarity thresholds of ADR-020 and its guards on people and numbers are gone. Its words, stems, word weights and 48-hour span stay.
+
+**Measured.** 4,117 articles of seven days, each labelled with the event it reports before any grouping was seen. The aim was to halve the mixed stories and to split fewer events. For the last two days, which nothing was chosen on, the target was written down first: no more mixed stories than before, fewer split events, a higher share of right pairs. Both rules ran as production does, every 30 minutes:
+
+| 10 and 24 December, unseen, scored once | before | now | target |
+|---|---|---|---|
+| Events spread over several stories | 79 of 203 (39 %) | **67 of 203 (33 %)** | met |
+| Stories that mix events | 5 of 164 (3.0 %) | 6 of 184 (3.3 %) | missed by one |
+| Article pairs in one story that belong together | 95.5 % | 95.2 % | missed by 0.3 points |
+| Article pairs of one event that share a story | 66.0 % | 67.7 % | |
+| Articles in a story with several outlets | 444 | 499 | |
+
+21 events were split only before, 9 only now (sign test p = 0.04). 13 of the 20 wrong pairs come from one group: the laws Kosovo's Assembly passed in one session on 24 December.
+
+| Five days, each with weights from the other four | before | now |
+|---|---|---|
+| Stories that mix events | 8 of 378 (2.1 %) | 6 of 389 (1.5 %) |
+| Events spread over several stories | 131 of 440 (30 %) | 117 of 440 (27 %) |
+| Wrong pairs | 44 | 16 |
+
+So the gain is fewer split events. **Mixed stories are about as rare as before; they were not halved.** An earlier version failed its blind test on 26 December (6 of 92 stories mixed, 2 of 80 before) because one pair was enough from 0.6 on; that day then joined the days the weights are fitted on, and two new unseen days were drawn. After the last test other word weights and thresholds were tried on all seven days; none was clearly better, and nothing was changed.
+
+**Why it is hard.** Half of the articles arrive with a headline only (Klan Kosova, KosovaPress, A2). Ranking pairs works well when both reports have opening lines (average precision 0.97), less with one (0.93), least with none (0.85): "Nis seanca e Kuvendit" says too little.
+**Limits.** The labels are the coding assistant's; nobody has checked them. The samples' names come from the keyword rules, while production has a model's names for part of the articles. The free database was over its monthly limit, so the rule has not yet run on the live site's stories. "12 të vdekur" and "3 të vdekur" in otherwise equal headlines are no longer kept apart: fitted on five days, a differing number got no weight. No multilingual language model was tested; it could help most where only a headline exists.
+**Alternatives.** *Only new thresholds for the old rule*: at 5 mixed stories instead of 8 it splits 172 of 440 events. *More signals* (same outlet, countries, rare words) and *gradient boosting*: average precision 0.937 instead of 0.935. *Asking an AI model about each doubtful pair*: the free quota does not even cover the articles' analysis.
+**Consequences.** A shared link always opens a story, but in the first two days a report can move to another one (15 to 20 of about 1,100 articles in the two test days). A single new report no longer merges two stories of one report each; the second one does. Stories older than two days are only joined, never taken apart; after a change `gjurme cluster --rebuild-days N` regroups them. A new day of labels goes to `held-out/` first and is scored once before it may be used for fitting ([TESTING.md](TESTING.md#story-clustering-against-labelled-news)).
