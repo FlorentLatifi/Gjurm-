@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security (images, 2026-12-29)
+- **The web image's scan had failed on the default branch since 2026-12-23**, so no image was published for the server path (the Vercel deploy is not affected). The Caddy binary carried `grpc-gateway/v2` v2.28.0 (CVE-2026-37236, CRITICAL, access-control bypass) and `go-chi/chi/v5` v5.2.5 (GHSA-rjr7-jggh-pgcp, HIGH, client IP spoofing). The Caddy build now pins grpc-gateway 2.29.0 and chi 5.5.0 (ADR-017); chi 5.3.0 and 5.4.0 fix that finding but have later advisories. Checked by building the image and scanning it with Trivy 0.70.0 (HIGH/CRITICAL, fixed only): the old build reproduces both findings, the new one scans clean.
+
 ### Changed (stories, 2026-12-26)
 - **Fewer events are spread over several stories** ([ADR-047](docs/DECISIONS.md#adr-047-group-by-how-well-all-reports-match-and-look-again-for-two-days)). A story now grows by how well *all* its reports match, with weights fitted on labelled news, and each run groups the last 48 hours again, so an early guess can be corrected. On two unseen days 67 of 203 events were split instead of 79. Stories that mix two events are as rare as before (6 of 184, 5 of 164): the hoped-for halving was not reached.
 - **`gjurme stories-eval` measures seven days instead of one evening**, two of them held out: no weight or threshold was chosen on them. `--fit` fits the weights and scores each day with weights from the other days.
