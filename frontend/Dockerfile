@@ -29,6 +29,8 @@ RUN npm run build && rm -rf dist/.vite
 # klauspost/compress 1.20.2 fixes CVE-2026-116591 (HIGH, zstd; Trivy, 2026-12-11).
 # x/net 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047 (HIGH; Trivy, 2026-12-16) and needs
 # x/crypto 0.60.0 and x/text 0.44.0.
+# grpc-gateway/v2 2.29.0 fixes CVE-2026-37236 (CRITICAL) and chi 5.5.0 fixes GHSA-rjr7-jggh-pgcp
+# (HIGH; Trivy, 2026-12-23). chi 5.3.0 and 5.4.0 fix that one too but have later advisories.
 # Re-evaluate on each Caddy release: once upstream ships the fixes, the pins can go.
 FROM golang:1.27-alpine AS caddy
 ARG CADDY_VERSION=v2.11.4
@@ -46,7 +48,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
  && go get github.com/caddyserver/caddy/v2@${CADDY_VERSION} \
       golang.org/x/crypto@v0.60.0 golang.org/x/net@v0.64.0 golang.org/x/text@v0.44.0 \
       google.golang.org/grpc@v1.83.2 github.com/go-jose/go-jose/v4@v4.1.6 \
-      github.com/klauspost/compress@v1.20.2 \
+      github.com/klauspost/compress@v1.20.2 github.com/go-chi/chi/v5@v5.5.0 \
+      github.com/grpc-ecosystem/grpc-gateway/v2@v2.29.0 \
  && go mod tidy \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /usr/bin/caddy . \
  && /usr/bin/caddy version
