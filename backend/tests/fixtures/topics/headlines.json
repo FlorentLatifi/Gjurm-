@@ -3,8 +3,8 @@
   "labelled_by": "Claude, the coding assistant, on 2026-12-25, before seeing any rule's answer for the blind sets; not by the site's owner, and nobody has checked them.",
   "sets": {
     "practice": "7 to 16 December 2026, 14 per outlet; the rules were written with these in view",
-    "blind-1": "20 to 24 December, 8 per outlet, drawn after the rules' first freeze (commit e71c7ba); its mistakes were then used to correct the rules",
-    "blind-2": "live feeds of 25 December with the outlets' categories, drawn after the second freeze (commit fe7dbc0); mostly from the five busiest outlets"
+    "blind-1": "20 to 24 December, 8 per outlet, drawn after the rules' first freeze (commit 5ba3b73); its mistakes were then used to correct the rules",
+    "blind-2": "live feeds of 25 December with the outlets' categories, drawn after the second freeze (commit 2bc691d); mostly from the five busiest outlets"
   },
   "articles": [
     {"id": 1, "set": "practice", "outlet": "zeri", "published_at": "2026-12-16T13:34:00+00:00", "title": "Osmani kërkon afat nga Qeveria për strategjinë e energjisë: Gjashtë ditë, gjashtë muaj apo gjashtë vjet të tjera?", "url": "https://zeri.info/aktuale/osmani-kerkon-afat-nga-qeveria-per-strategjine-e-energjise-gjashte-dite-gjashte-muaj-apo-gjashte-vjet-te-tjera/", "categories": [], "words": ["afat", "demokratike", "deputetja", "hartimin", "kerkuar", "konkret", "kosoves", "kuvend", "ldk", "lidhjes", "osmani", "percaktoje", "qeveria", "sjelljen", "vjosa"], "topics": ["environment_energy", "politics"]},

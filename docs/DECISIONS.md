@@ -458,8 +458,8 @@ The shared answers are byte for byte the computed ones, headers included.
 
 | | headlines | main topic right | under a wrong topic | no topic |
 |---|---|---|---|---|
-| Blind set 1, first version (e71c7ba) | 162 | 47.5 % → 65.4 % | 10.5 % → 5.6 % | 21.6 % → 16.0 % |
-| **Blind set 2, this version (fe7dbc0)** | 118 | **48.3 % → 64.4 %** (56–73) | **15.3 % → 5.9 %** | 26.3 % → 15.3 % |
+| Blind set 1, first version (5ba3b73) | 162 | 47.5 % → 65.4 % | 10.5 % → 5.6 % | 21.6 % → 16.0 % |
+| **Blind set 2, this version (2bc691d)** | 118 | **48.3 % → 64.4 %** (56–73) | **15.3 % → 5.9 %** | 26.3 % → 15.3 % |
 | Practice set (the rules were written with it) | 294 | 53.1 % → 73.5 % | 16.7 % → 5.4 % | 13.6 % → 8.2 % |
 | The operator's 20 labels | 20 | 30 % → 30 % | | |
 
