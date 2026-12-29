@@ -592,7 +592,8 @@ def generate(days: int = 30, seed: int = 42, now: datetime | None = None) -> lis
                             title.replace(" në ", " ne ", 1),
                             summary,
                             f"https://{other}.invalid/artikull/{counter}",
-                            published + timedelta(minutes=rng.randint(5, 90)),
+                            # later than the original, but like it never after now
+                            min(published + timedelta(minutes=rng.randint(5, 90)), now),
                         )
                     )
         events, counter = _event_items(event_rng, day_start, now, counter, recent_events)
